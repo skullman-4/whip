@@ -219,6 +219,17 @@ def line_type(text):
     return out + [t]
 
 
+def line_cheat(text):
+    """A joke: looks like a cheat loader starting up."""
+    steps = ["드라이버 연결", "안티치트 우회 시도", "aimbot.dll 로드", "wallhack.dll 로드", "트리거봇 켜는 중", "매크로 동기화", "최종 점검"]
+    out = ["[░░░░░░░░░░] CHEAT 시작..."]
+    for i, label in enumerate(steps, 1):
+        n = round(i * 10 / len(steps))
+        out.append("[%s%s] %d%% %s" % ("█" * n, "░" * (10 - n), round(100 * i / len(steps)), label))
+    out.append("[██████████] 100%% 로딩 완료 %s" % (text or "").strip())
+    return [o.strip() for o in out]
+
+
 def line_sparkle(text):
     t = text or "nice"
     deco = ["✦ · ✧", "· ✧ ✦", "✧ ✦ ·"]
@@ -258,6 +269,7 @@ COMMANDS = {
     "dice": ("grid", lambda a: fx_dice()[0], 0.35, "주사위 굴리기"),
     "coin": ("grid", lambda a: fx_coin()[0], 0.3, "동전 던지기"),
     "load": ("line", line_loading, 0.45, "로딩 바 (;load 캐리 중)"),
+    "cheat": ("line", line_cheat, 1.1, "핵 로딩 장난 (;cheat)"),
     "type": ("line", line_type, 0.35, "타자 치기 (;type 안녕)"),
     "sparkle": ("line", line_sparkle, 0.45, "반짝이는 글자"),
 }

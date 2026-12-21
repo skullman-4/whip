@@ -237,7 +237,7 @@ def set_config(body):
         tm = lc.get("timers")
         if isinstance(tm, dict):
             t = cur.setdefault("timers", dict(DEFAULT_TIMERS))
-            for k in ("enabled", "left", "auto", "estimate", "alive"):
+            for k in ("enabled", "left", "auto", "estimate", "alive", "auto_mark"):
                 if k in tm:
                     t[k] = bool(tm[k])
             if tm.get("key") in ("F6", "F7", "F8", "F9", "INSERT", "HOME", "PAGEUP"):
@@ -543,7 +543,8 @@ ROUTES_GET = {
     "/api/val/minimap": lambda q: val.minimap_settings(),
     "/api/relay": relay_status,
     "/api/overlay/status": lambda q: overlay_status(),
-    "/api/val/live": lambda q: val.live(config.data["ui"].get("weapon") or "9c82e19d-4575-0200-1a81-3eacf00cf872"),
+    "/api/val/window": lambda q: valorant_window_mode(),
+    "/api/val/live": lambda q: dict(val.live(config.data["ui"].get("weapon") or "9c82e19d-4575-0200-1a81-3eacf00cf872"), dodgeArmed=dodge_arm["on"]),
     "/api/chat/translations": lambda q: translator.recent(),
     "/api/phone": lambda q: phone_state(),
     "/api/info": lambda q: info(),
@@ -583,6 +584,8 @@ ROUTES_POST = {
     "/api/val/select": lambda b: (val.select_agent(b["matchId"], b["agent"]),
                                   val.lock_agent(b["matchId"], b["agent"]) if b.get("lock") else None) and {"ok": True},
     "/api/val/dodge": lambda b: val.dodge(b["matchId"]) or {"ok": True},
+    "/api/val/dodge/arm": lambda b: dodge_set(bool(b.get("on"))),
+    "/api/val/window": lambda b: valorant_window_mode(b),
     "/api/val/queue": lambda b: val.queue_action(b.get("action"), b.get("queue"), b.get("value")) or {"ok": True},
     "/api/lol/lobby": lambda b: lol.lobby_action(b.get("action")) or {"ok": True},
     "/api/update/check": lambda b: updater.check() and None or updater.status(),
@@ -651,7 +654,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._run(val.match_analysis, m.group(1))
         m = re.fullmatch(r"/api/val/recent/([0-9a-f-]{36})", path)
         if m:
-            return self._run(val.recent, m.group(1))
+            q = urllib.parse.parse_qs(urlparse(self.path).query).get("queue", [None])[0]
+            return self._run(lambda pid: val.recent(pid, 5, q), m.group(1))
         m = re.fullmatch(r"/api/lol/match/(\d+)", path)
         if m:
             return self._run(lambda gid: dict(league_match.analyze(lol, gid), riotGrade=league_match.riot_grade(lol, gid)), m.group(1))
@@ -877,6 +881,100 @@ class LolOverlayKeeper(threading.Thread):
             time.sleep(3)
 
 
+# ---- "dodge after everyone locked": wait until the loading screen starts, then close VALORANT
+dodge_arm = {"on": False, "since": 0.0}
+
+
+def dodge_set(on):
+    dodge_arm["on"], dodge_arm["since"] = on, time.time()
+    automation.event("valorant", "닷지 예약: %s" % ("모두 확정돼 로딩이 시작되면 VALORANT를 종료해요" if on else "취소"))
+    return {"ok": True, "on": on}
+
+
+def dodge_watch():
+    while True:
+        time.sleep(0.3)
+        if not dodge_arm["on"]:
+            continue
+        try:
+            me = val.puuid
+            loading = False
+            try:
+                loading = bool((val.req("GET", "glz", "/core-game/v1/players/%s" % me) or {}).get("MatchID"))
+            except HttpError:
+                pass
+            if loading:
+                dodge_arm["on"] = False
+                r = subprocess.run(["taskkill", "/F", "/IM", "VALORANT-Win64-Shipping.exe"], capture_output=True,
+                                   creationflags=0x08000000)
+                automation.event("valorant", "로딩 시작 → VALORANT 종료 (%s)" % ("성공" if r.returncode == 0 else "실패: 관리자 권한이 필요할 수 있어요"))
+            elif time.time() - dodge_arm["since"] > 20:        # not in agent select any more: forget the request
+                try:
+                    in_pre = bool((val.req("GET", "glz", "/pregame/v1/players/%s" % me) or {}).get("MatchID"))
+                except HttpError:
+                    in_pre = False
+                if not in_pre:
+                    dodge_arm["on"] = False
+        except Exception as e:
+            log("dodge watch", repr(e))
+
+
+# ---- VALORANT display mode: exclusive fullscreen can't show the overlay, "windowed fullscreen" can
+def valorant_cfg_path():
+    base = os.path.join(os.environ.get("LOCALAPPDATA", ""), "VALORANT", "Saved", "Config")
+    try:
+        me = val.puuid
+    except Exception:
+        me = ""
+    best = None
+    try:
+        for d in os.listdir(base):
+            p = os.path.join(base, d, "WindowsClient", "GameUserSettings.ini")
+            if os.path.isfile(p) and (me and d.startswith(me)):
+                return p
+            if os.path.isfile(p) and (best is None or os.path.getmtime(p) > os.path.getmtime(best)):
+                best = p
+    except OSError:
+        pass
+    return best
+
+
+def valorant_running():
+    out = subprocess.run(["tasklist", "/fi", "imagename eq VALORANT-Win64-Shipping.exe", "/fo", "csv", "/nh"], capture_output=True,
+                         text=True, errors="ignore", creationflags=0x08000000).stdout
+    return "valorant-win64-shipping" in out.lower()
+
+
+def valorant_window_mode(body=None):
+    p = valorant_cfg_path()
+    if not p:
+        return {"found": False}
+    with open(p, encoding="utf-8", errors="ignore") as f:
+        t = f.read()
+    m = re.search(r"(?m)^(?:FullscreenMode)=(\d)", t) or re.search(r"(?m)^PreferredFullscreenMode=(\d)", t)
+    cur = int(m.group(1)) if m else None
+    if body and "mode" in body:
+        want = int(body["mode"])
+        if want not in (0, 1, 2):
+            raise ValueError("bad mode")
+        if valorant_running():
+            raise RuntimeError("VALORANT를 끈 다음에 바꿔 주세요 (켜져 있으면 설정이 덮어써져요)")
+        bak = p + ".whip-bak"
+        if not os.path.exists(bak):
+            with open(bak, "w", encoding="utf-8", newline="") as f:
+                f.write(t)
+        for key in ("LastConfirmedFullscreenMode", "PreferredFullscreenMode", "FullscreenMode"):
+            if re.search(r"(?m)^%s=\d" % key, t):
+                t = re.sub(r"(?m)^%s=\d" % key, "%s=%d" % (key, want), t)
+        if not re.search(r"(?m)^FullscreenMode=\d", t):
+            t = re.sub(r"(?m)^(PreferredFullscreenMode=\d[^\r\n]*)", r"\1\nFullscreenMode=%d" % want, t, count=1)
+        with open(p, "w", encoding="utf-8", newline="") as f:
+            f.write(t)
+        automation.event("valorant", "VALORANT 화면 모드를 %s(으)로 바꿨어요" % {0: "전체화면", 1: "창 전체화면", 2: "창 모드"}[want])
+        cur = want
+    return {"found": True, "mode": cur, "running": valorant_running()}
+
+
 def build_data(b):
     """Matchup build against one champion, or (opponent 0) the usual build against everyone."""
     champ, opp = int(b["champ"]), int(b.get("opponent") or 0)
@@ -891,6 +989,7 @@ def main():
     if "--no-overlay" not in sys.argv:
         OverlayKeeper().start()
         LolOverlayKeeper().start()
+    threading.Thread(target=dodge_watch, daemon=True).start()
     translator.start()
     updater.start()
     threading.Thread(target=relay_watch, daemon=True).start()

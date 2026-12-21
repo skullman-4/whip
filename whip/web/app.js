@@ -255,7 +255,10 @@ function pregameView(d) {
       <span class="tag live">요원 선택</span><span class="tag">${esc(QUEUES[d.queue] ?? d.queue)}</span>
       <div class="big">${esc(m.name)}</div>
       <div class="row"><span class="sub">${d.side === "Red" ? "공격 시작" : d.side === "Blue" ? "수비 시작" : ""} · 남은 시간 약 ${Math.round(d.phaseLeft)}초</span>
-      <span class="grow"></span><button class="btn danger" onclick="dodge('${d.matchId}')">닷지 (매치 나가기)</button></div></div>
+      <span class="grow"></span>${d.dodgeArmed
+        ? `<button class="btn" onclick="dodgeArm(false)">닷지 예약됨 · 취소</button>`
+        : `<button class="btn danger" onclick="dodgeArm(true)">닷지 예약 (모두 확정되면 게임 종료)</button>`}
+      <button class="btn" onclick="dodge('${d.matchId}')">지금 나가기</button></div></div>
     <div class="panel"><div class="row"><b class="grow">요원 선택</b><span class="sub">클릭: 선택 · 더블클릭: 확정</span></div><br>
       <div class="agents">${D.agentList.map(id => `<button class="agent-btn ${mine.agent === id ? "sel" : ""} ${taken.has(id) ? "taken" : ""}"
         ${taken.has(id) || lockedMe ? "disabled" : ""} onclick="pick('${d.matchId}','${id}',false)" ondblclick="pick('${d.matchId}','${id}',true)">
@@ -267,6 +270,11 @@ function pregameView(d) {
 }
 async function pick(matchId, agent, lock) {
   try { await api("/api/val/select", { matchId, agent, lock }); toast(lock ? "확정했어요" : "선택했어요"); liveSig = ""; renderers.live(); }
+  catch (e) { toast("실패: " + e.message); }
+}
+async function dodgeArm(on) {
+  if (on && !confirm("모든 플레이어가 요원을 확정하고 로딩이 시작되는 순간 VALORANT를 바로 종료해요.\n이미 시작된 매치를 나가는 것이라 패배 처리와 RR 감소, 대기 페널티가 있을 수 있어요. 예약할까요?")) return;
+  try { await api("/api/val/dodge/arm", { on }); toast(on ? "예약했어요. 모두 확정되면 게임이 꺼져요" : "예약을 취소했어요"); liveSig = ""; renderers.live(true); }
   catch (e) { toast("실패: " + e.message); }
 }
 async function dodge(matchId) {
@@ -281,6 +289,7 @@ function metText(m) {
   return t ? `재대결 ${m.with + m.against}회 (${t})` : "";
 }
 function ingameView(d) {
+  window.__gameQueue = d.queue;
   window.__partySize = {};
   d.players.forEach(p => { if (p.party) window.__partySize[p.party] = (window.__partySize[p.party] || 0) + 1; });
   const m = mapInfo(d.map);
@@ -352,7 +361,7 @@ function gameCard(p, me) {
         <div class="rrbar"><i style="width:${Math.min(100, p.rr || 0)}%;background:${t.color}"></i></div></div>
       <div class="lr-peak"><small>최고 티어</small>${pk.icon && p.peak ? `<img src="${pk.icon}">` : ""}<b style="color:${p.peak ? pk.color : "#c9ccd6"}">${p.peak ? esc(pk.name) : "Unranked"}</b>
         <span>${esc(actLabel(p.peakAct))}</span></div>
-      <div class="lr-recent"><small>최근 5경기</small><div class="row5">
+      <div class="lr-recent"><small>최근 ${window.__gameQueue && QUEUES[window.__gameQueue] ? esc(QUEUES[window.__gameQueue]) + " " : ""}5경기</small><div class="row5">
         ${rc ? rc.agents.map((a, i) => `<img class="${rc.games[i] === true ? "w" : rc.games[i] === false ? "l" : "d"}" src="${agentImg(a)}">`).join("") + `<span class="wl">${rc.wins}W · ${rc.losses}L</span>`
           : `<span class="sub">불러오는 중…</span>`}</div></div>
       <div class="gc-skin">${sk?.icon ? `<img src="${sk.icon}">` : weapon.icon ? `<img src="${weapon.icon}">` : ""}
@@ -420,10 +429,11 @@ function actLabel(id) {
   const act = s.name.replace(/ACT\s*/i, "").trim();
   return `${p ? p.name.replace(/EPISODE\s*/i, "E").replace(/\s+/g, "") : ""}a${roman[act.toUpperCase()] || act}`.toLowerCase();
 }
-function wantRecent(puuid) {
-  if (recentCache[puuid] !== undefined) return recentCache[puuid];
-  recentCache[puuid] = null;
-  api("/api/val/recent/" + puuid).then(r => { recentCache[puuid] = r; liveSig = ""; renderers.live(true); }).catch(() => { });
+function wantRecent(puuid, queue) {
+  const k = puuid + "|" + (queue || "");
+  if (recentCache[k] !== undefined) return recentCache[k];
+  recentCache[k] = null;
+  api("/api/val/recent/" + puuid + (queue ? "?queue=" + encodeURIComponent(queue) : "")).then(r => { recentCache[k] = r; liveSig = ""; renderers.live(true); }).catch(() => { });
   return null;
 }
 
@@ -431,7 +441,7 @@ function lobbyCard(m) {
   const t = tierInfo(m.tier), pk = tierInfo(m.peak);
   const art = m.card ? `https://media.valorant-api.com/playercards/${m.card}/largeart.png` : "";
   const [gn, tag] = (m.name || "").split("#");
-  const rc = wantRecent(m.puuid);
+  const rc = wantRecent(m.puuid, window.__lobbyQueue);
   const me = m.puuid === status.puuid;
   return `<div class="lcard ${me ? "me" : ""}" onclick='openProfile(${JSON.stringify(m.puuid)})' title="눌러서 전적 보기">
     <div class="lart" style="background-image:url('${art}')">${me ? `<span class="me-pill">나</span>` : ""}
@@ -444,7 +454,7 @@ function lobbyCard(m) {
         <div class="rrbar"><i style="width:${Math.min(100, m.rr || 0)}%;background:${t.color}"></i></div></div>
       <div class="lr-peak"><small>최고 티어</small>${pk.icon ? `<img src="${pk.icon}">` : ""}<b style="color:${pk.color}">${esc(pk.name)}</b>
         <span>${esc(actLabel(m.peakAct))}</span></div>
-      <div class="lr-recent"><small>최근 5경기</small><div class="row5">
+      <div class="lr-recent"><small>최근 ${window.__lobbyQueue && QUEUES[window.__lobbyQueue] ? esc(QUEUES[window.__lobbyQueue]) + " " : ""}5경기</small><div class="row5">
         ${rc ? rc.games.map(g => `<img class="${g.won === true ? "w" : g.won === false ? "l" : "d"}" src="${agentImg(g.agent)}">`).join("")
           : `<span class="sub">불러오는 중…</span>`}
         ${rc ? `<span class="wl">${rc.wins}W · ${rc.losses}L</span>` : ""}</div></div>
@@ -477,6 +487,7 @@ async function partyAct(action, value) {
 }
 
 function menusView(p) {
+  window.__lobbyQueue = p && p.queue;
   if (!p) return `<div class="empty"><b>로비</b>파티 정보를 불러오는 중…</div>`;
   return `<div class="lobby-head"><span class="diamond"></span><h2>내 로비</h2><span class="line"></span><span class="count">${p.members.length}명</span></div>
     <div class="lcards">${p.members.map(lobbyCard).join("")}</div>
@@ -1198,10 +1209,11 @@ function timersPanel(t) {
   const sl = (k, label, min, max, step, val, unit) => `<label class="tm-sl">${label}<input type="range" min="${min}" max="${max}" step="${step}" value="${val}"
       oninput="this.nextElementSibling.textContent=this.value+'${unit}'" onchange="tmSet('${k}', +this.value / ${unit === "%" ? 100 : 1})"><b>${val}${unit}</b></label>`;
   return `<section class="panel pr-head"><div class="sec-head a"><span class="gem"></span><h2>미니맵 타이머</h2><span class="line"></span></div>
-    <p class="sub">미니맵 위에 정글 몬스터가 나오기까지 남은 시간을 숫자로 띄워요. 일반 캠프는 게임 시작 후 <b>처음 생성</b>까지 세고, 그 뒤에는 <b>소환된 것으로 보고 작은 점</b>만 표시해요. 직접 가서 캠프가 비어 있으면 <b>마우스를 미니맵의 그 캠프 위에 두고 단축키</b>를 누르면 그때부터 다시 나올 때까지 세요. 용·바론·전령은 처치 시각부터 자동으로 세요(바론은 전령을 잡은 뒤부터). 롤 화면이 앞에 있고 테두리 없는 창 또는 창 모드일 때만 보여요.</p>
+    <p class="sub">미니맵 위에 정글 몬스터가 나오기까지 남은 시간을 숫자로 띄워요. 일반 캠프는 게임 시작 후 <b>처음 생성</b>까지 세고, 그 뒤에는 (롤이 소환된 캠프를 이미 보여주니) 표시하지 않아요. 내가 캠프를 잡으면(크립 점수가 오르고 카메라가 그 캠프 위에 있을 때) <b>자동으로</b> 다시 나올 때까지 세기 시작해요. 못 잡고 가 보니 비어 있을 때는 <b>마우스를 미니맵의 그 캠프 위에 두고 단축키</b>를 누르세요. 용·바론·전령은 처치 시각부터 자동으로 세요(바론은 전령을 잡은 뒤부터). 롤 화면이 앞에 있고 테두리 없는 창 또는 창 모드일 때만 보여요.</p>
     <div class="pr-switches"><label class="switch pill-sw"><input type="checkbox" ${on ? "checked" : ""} onchange="tmSet('enabled', this.checked)"><i></i>미니맵 타이머</label>
       <label class="switch pill-sw"><input type="checkbox" ${t.auto !== false ? "checked" : ""} onchange="tmSet('auto', this.checked)"><i></i>위치·크기 자동 맞춤</label>
-      <label class="switch pill-sw"><input type="checkbox" ${t.alive !== false ? "checked" : ""} onchange="tmSet('alive', this.checked)"><i></i>소환된 캠프를 점으로 표시</label>
+      <label class="switch pill-sw"><input type="checkbox" ${t.auto_mark !== false ? "checked" : ""} onchange="tmSet('auto_mark', this.checked)"><i></i>캠프 처치 자동 인식</label>
+      <label class="switch pill-sw"><input type="checkbox" ${t.alive ? "checked" : ""} onchange="tmSet('alive', this.checked)"><i></i>소환된 캠프를 점으로 표시</label>
       <label class="switch pill-sw"><input type="checkbox" ${t.estimate ? "checked" : ""} onchange="tmSet('estimate', this.checked)"><i></i>재생성 추정(~) 표시</label>
       <label class="switch pill-sw"><input type="checkbox" ${t.left ? "checked" : ""} onchange="tmSet('left', this.checked)"><i></i>미니맵이 왼쪽에 있음(수동)</label>
       <label class="tm-key">캠프 표시 키 <select onchange="tmSet('key', this.value)">${["F6", "F7", "F8", "F9", "INSERT", "HOME", "PAGEUP"].map(k => `<option ${((t.key || "F8") === k) ? "selected" : ""}>${k}</option>`).join("")}</select></label>
@@ -1322,6 +1334,21 @@ async function saveCfg(patch, rerender) {
   try { cfg = await api("/api/config", patch); toast("저장했어요"); if (rerender) renderers.lolauto(true); }
   catch (e) { toast("실패: " + e.message); }
 }
+const WIN_MODES = { 0: "전체화면", 1: "창 전체화면", 2: "창 모드" };
+async function showWinMode() {
+  const el = $("#winmode"); if (!el) return;
+  try {
+    const w = await api("/api/val/window");
+    if (!w.found) { el.innerHTML = `<span class="sub">설정 파일을 못 찾았어요</span>`; return; }
+    el.innerHTML = `<span class="sub">현재: ${WIN_MODES[w.mode] ?? "?"}</span> ` +
+      (w.mode === 0 ? `<button class="btn" onclick="setWinMode(1)">창 전체화면으로 바꾸기</button>` : `<span class="tag live">오버레이 OK</span>`);
+  } catch { el.textContent = ""; }
+}
+async function setWinMode(mode) {
+  try { await api("/api/val/window", { mode }); toast("바꿨어요. 다음에 VALORANT를 켤 때부터 적용돼요"); }
+  catch (e) { toast(e.message.includes("끈") ? e.message : "실패: " + e.message); }
+  showWinMode();
+}
 async function renderEvents() {
   const os = $("#ovstat");
   if (os) {
@@ -1406,8 +1433,10 @@ async function settingsBody() {
   if (setTab === "overlay") {
     const co = ov.callouts || {};
     setTimeout(showMinimapCfg, 0);
+    setTimeout(showWinMode, 0);
     return `<h2>게임 오버레이</h2><p class="sub">랭크, 점수판, 결과를 게임 안에서 바로.</p>
       <div class="sgroup">${row(IC.panel, "오버레이 사용", "VALORANT 위에 작은 창이 표시돼요. 테두리 없는 창 모드 또는 창 모드에서만 보여요", sw(ov.enabled, "setSave({overlay:{enabled:this.checked}})"))}</div>
+      <div class="sgroup" id="winmode-row">${row(IC.panel, "VALORANT 화면 모드", "전체화면(독점)에서는 오버레이가 보이지 않아요. 창 전체화면으로 바꾸면 보여요", `<span id="winmode"></span>`)}</div>
       <div class="slabel">표시 항목</div>
       <div class="sgroup">${row(IC.users, "요원 선택", "매치 시작 전 우리 팀 랭크, 최고 랭크", sw(ov.pregame, "setSave({overlay:{pregame:this.checked}})"))}
         ${row(IC.grid, "플레이어 표", "키를 누르고 있는 동안 모든 플레이어의 랭크", sw(ov.table, "setSave({overlay:{table:this.checked}})"))}
@@ -1544,7 +1573,7 @@ function applyUi() {
   const root = document.documentElement.style;
   if (ui.accent && ui.accent.toLowerCase() === "#ff4d5e") ui.accent = "#ff4655";   // old default
   if (ui.accent) { root.setProperty("--accent", ui.accent); root.setProperty("--accent2", `color-mix(in srgb, ${ui.accent} 70%, #ffb07a)`); }
-  document.body.classList.toggle("perf", !!ui.perf);
+  document.body.classList.toggle("perfmode", !!ui.perf);
 }
 let audioCtx = null;
 function beep(kind) {
@@ -1866,8 +1895,18 @@ function lolAnalysisView(a, inline) {
         <em>${m.events.filter(e => ["kill", "death"].includes(e)).map(e => `<b class="${e}"></b>`).join("")}</em><small>${m.m}</small></button>`; }).join("")}</div>
       <div class="legend"><span><i class="ally"></i>우리 팀 우세</span><span><i class="enemy"></i>상대 팀 우세</span><span><b style="color:#ff6b7a">●</b> 내 킬 · <b>■</b> 내 데스</span></div>
       <div class="gm-detail" id="gm-detail"></div></section>` : ""}
-    <section class="card"><div class="card-head"><span>SCOREBOARD</span></div>${table(a.myTeam)}${table(a.players.find(p => p.team !== a.myTeam)?.team)}</section>
+    <section class="card"><div class="card-head"><span>SCOREBOARD</span></div>${table(a.myTeam)}${midStrip(a)}${table(a.players.find(p => p.team !== a.myTeam)?.team)}</section>
   </div>`;
+}
+// between the two scoreboards (like OP.GG): objectives of each team, total gold and total kills
+function midStrip(a) {
+  const O = a.objectives || { ours: {}, theirs: {} };
+  const sum = (tid, k) => a.players.filter(p => p.team === tid).reduce((s, p) => s + (p[k] || 0), 0);
+  const other = a.players.find(p => p.team !== a.myTeam)?.team;
+  const bar = (label, x, y) => { const t = x + y; return `<div class="ms-bar"><i style="width:${t ? 100 * x / t : 50}%"></i><span class="l">${x.toLocaleString()}</span><b>${label}</b><span class="r">${y.toLocaleString()}</span></div>`; };
+  const NAMES = [["tower", "포탑"], ["dragon", "용"], ["baron", "바론"], ["herald", "전령"], ["grubs", "유충"], ["inhib", "억제기"]];
+  const chips = (o, cls) => `<div class="ms-obj ${cls}">${NAMES.map(([k, n]) => `<span class="${o[k] ? "on" : ""}" title="${n}"><small>${n}</small><b>${o[k] || 0}</b></span>`).join("")}</div>`;
+  return `<div class="ms">${chips(O.ours, "a")}<div class="ms-bars">${bar("총 골드", sum(a.myTeam, "gold"), sum(other, "gold"))}${bar("총 킬", sum(a.myTeam, "k"), sum(other, "k"))}</div>${chips(O.theirs, "e")}</div>`;
 }
 const EV_KO = { kill: "킬", death: "데스", assist: "어시스트", our_tower: "포탑 파괴", their_tower: "포탑 잃음", our_dragon: "드래곤 처치", their_dragon: "상대 드래곤",
   our_baron_nashor: "바론 처치", their_baron_nashor: "상대 바론", our_riftherald: "전령 처치", their_riftherald: "상대 전령", our_horde: "공허 유충", their_horde: "상대 공허 유충" };

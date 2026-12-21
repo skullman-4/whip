@@ -396,10 +396,10 @@ table.sb td:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsi
 .about small{display:block;color:var(--dim)}.mark.big{width:48px;height:48px;font-size:22px;border-radius:12px}
 @media (max-width:760px){.set{grid-template-columns:1fr}.set aside{flex-direction:row;overflow:auto}.set-brand,.set .ver{display:none}}
 /* performance mode */
-body.perf{background:var(--bg)}
-body.perf *{transition:none!important;animation:none!important;backdrop-filter:none!important}
-body.perf .top{background:#0b0d12}
-body.perf .il-panel,body.perf .card,body.perf .sh-card,body.perf .sh-bitem{background:#13161e!important;box-shadow:none!important}
+body.perfmode{background:var(--bg)}
+body.perfmode *{transition:none!important;animation:none!important;backdrop-filter:none!important}
+body.perfmode .top{background:#0b0d12}
+body.perfmode .il-panel,body.perfmode .card,body.perfmode .sh-card,body.perfmode .sh-bitem{background:#13161e!important;box-shadow:none!important}
 /* settings window: one fixed size for every category */
 .modal.settings .modal-box{width:min(960px,94vw);height:min(660px,88vh);max-height:none}
 .modal.settings .set{height:100%;min-height:0;max-height:none}
@@ -1101,7 +1101,7 @@ body{background:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px) 0 0/4
   radial-gradient(1200px 600px at 80% -10%,#2a1220 0,transparent 60%) no-repeat,var(--bg)}
 body.mode-lol{background:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px) 0 0/40px 40px,
   radial-gradient(1200px 600px at 80% -10%,#0a2a3a 0,transparent 60%) no-repeat,#070b10}
-body.perf{background:var(--bg)}
+body.perfmode{background:var(--bg)}
 
 /* motion: only transform and opacity, nothing while hidden */
 *,*::before,*::after{transition-property:transform,opacity!important}
@@ -1523,3 +1523,22 @@ table.sb.lsb td:nth-child(8){overflow:visible}
 .tm-sl b{color:var(--text);text-align:right;font:700 12px var(--mono)}
 
 .tm-key{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px}
+
+/* between the two LoL scoreboards */
+.ms{display:grid;grid-template-columns:1fr minmax(260px,420px) 1fr;gap:20px;align-items:center;margin:14px 0;padding:14px 18px;border:1px solid var(--line);border-radius:2px;background:#0f1218}
+.ms-obj{display:flex;gap:14px;flex-wrap:wrap}
+.ms-obj.e{justify-content:flex-end}
+.ms-obj span{display:flex;flex-direction:column;align-items:center;min-width:34px;opacity:.45}
+.ms-obj span.on{opacity:1}
+.ms-obj small{font-size:10px;color:var(--dim)}
+.ms-obj b{font:800 16px var(--mono)}
+.ms-obj.a b{color:#5b8cff}.ms-obj.e b{color:#ff5a6a}
+.ms-bars{display:flex;flex-direction:column;gap:8px}
+.ms-bar{position:relative;height:22px;background:#e8404f;border-radius:2px;overflow:hidden;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 10px;font-size:12px}
+.ms-bar i{position:absolute;left:0;top:0;bottom:0;background:#4a7cf0}
+.ms-bar>*:not(i){position:relative;font-weight:700;text-shadow:0 1px 2px #0006}
+.ms-bar b{font-size:11px;letter-spacing:.04em;opacity:.95}.ms-bar .r{text-align:right}
+@media (max-width:900px){.ms{grid-template-columns:1fr}.ms-obj.e{justify-content:flex-start}}
+
+/* the analysis pop-up has its own "닫기" button: no extra × in the corner */
+#modal:has(#modal-body [data-close]) .modal-box>.x{display:none}

@@ -453,14 +453,15 @@ class Valorant:
                 if pid:
                     parties.setdefault(pid, []).append(p["puuid"])
             # recent form: from cache, computed in the background the first time (never blocks the live poll)
+            q = out.get("queue") if isinstance(out.get("queue"), str) and out.get("queue") else None
             for p in out["players"]:
-                rc = self.cache.get(("recent", p["puuid"]), 300)
+                rc = self.cache.get(("recent", p["puuid"], q), 300)
                 if rc:
                     p["recent"] = {"games": [g["won"] for g in rc["games"]], "agents": [g["agent"] for g in rc["games"]],
                                    "wins": rc["wins"], "losses": rc["losses"], "hs": rc["hs"], "winRate": rc["winRate"], "kd": rc["kd"],
                                    "hsp": rc.get("hsp", rc["hs"]), "adr": rc.get("adr"), "acs": rc.get("acs")}
                 else:
-                    self._bg(("recent", p["puuid"]), self.recent, p["puuid"])
+                    self._bg(("recent", p["puuid"], q), self.recent, p["puuid"], 5, q)
             # rematch memory: how often I met these players in earlier matches
             met = encounters.stats("val", ids, self.puuid, out.get("matchId"))
             for p in out["players"]:
@@ -520,12 +521,16 @@ class Valorant:
                 continue
             encounters.add("val", mid, info.get("gameStartMillis"), mine, pl)
 
-    def recent(self, puuid, count=5):
-        """Last few matches of any player: agent, result, and HS% / win% / K/D over them."""
-        hit = self.cache.get(("recent", puuid), 300)
+    def recent(self, puuid, count=5, queue=None):
+        """Last few matches of any player (of one queue when given: competitive, unrated, ...): agent, result,
+        and HS% / win% / K/D over them."""
+        queue = queue if isinstance(queue, str) and queue.replace("_", "").isalnum() else None
+        ck = ("recent", puuid, queue)
+        hit = self.cache.get(ck, 300)
         if hit:
             return hit
-        hist = self.req("GET", "pd", "/match-history/v1/history/%s?startIndex=0&endIndex=%d" % (puuid, count)).get("History") or []
+        hist = self.req("GET", "pd", "/match-history/v1/history/%s?startIndex=0&endIndex=%d%s"
+                        % (puuid, count, ("&queue=" + queue) if queue else "")).get("History") or []
         games, k, d, h, b, l, w = [], 0, 0, 0, 0, 0, 0
         dmg = score = rounds = 0
         for x in hist:
@@ -563,7 +568,7 @@ class Valorant:
                "winRate": round(100 * w / n) if n else 0, "kd": round(k / max(1, d), 2),
                "hsp": round(100 * h / (h + b + l), 1) if (h + b + l) else 0,
                "adr": round(dmg / rounds) if rounds else 0, "acs": round(score / rounds) if rounds else 0}
-        return self.cache.put(("recent", puuid), out)
+        return self.cache.put(ck, out)
 
     def today(self):
         """Today's competitive record (local day): wins, losses, RR sum."""

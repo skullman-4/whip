@@ -244,7 +244,7 @@ class Data:
                 self.agent_icons[a["uuid"]] = a["displayIcon"]
             for m in fetch("https://valorant-api.com/v1/maps?language=ko-KR"):
                 self.maps[m["mapUrl"]] = m["displayName"]
-                self.map_art[m["mapUrl"]] = m.get("listViewIcon")
+                self.map_art[m["mapUrl"]] = m.get("splash") or m.get("listViewIcon")
                 if m.get("xMultiplier"):
                     cos = []
                     for co in m.get("callouts") or []:
@@ -732,16 +732,17 @@ class Overlay:
         """Translated chat lines, bottom-left above VALORANT's own chat box. Only you see these."""
         S, c = self.S, self.c
         H = self.geom[3] if self.geom else 1080
-        w = S(470)
+        K = 1.4                                   # card size relative to the original design
+        w, ch, gap = S(470 * K), S(40 * K), S(6 * K)
         x = S(24)
-        y = int(H * 0.60) - len(items) * S(46)
+        y = int(H * 0.60) - len(items) * (ch + gap)
         for t in items:
             col = {"team": "#3ec7b0", "party": "#7c8cff", "all": "#f2c14e"}.get(t.get("kind"), "#c9a6ff")
-            rrect(c, x, y, x + w, y + S(40), S(8), fill="#0f1218", outline="#2a3040")
-            c.create_text(x + S(10), y + S(6), text="%s  [%s]" % (clip(t.get("from"), 16), (t.get("src") or "?").upper()),
-                          anchor="nw", fill=col, font=(FONT, S(8), "bold"))
-            c.create_text(x + S(10), y + S(20), text=clip(t.get("text"), 52), anchor="nw", fill=TEXT, font=(FONT, S(10), "bold"))
-            y += S(46)
+            rrect(c, x, y, x + w, y + ch, S(10), fill="#0f1218", outline="#2a3040")
+            c.create_text(x + S(14), y + S(8), text="%s  [%s]" % (clip(t.get("from"), 16), (t.get("src") or "?").upper()),
+                          anchor="nw", fill=col, font=(FONT, S(11), "bold"))
+            c.create_text(x + S(14), y + S(29), text=clip(t.get("text"), 46), anchor="nw", fill=TEXT, font=(FONT, S(14), "bold"))
+            y += ch + gap
 
     def draw_test(self):
         S, c = self.S, self.c
@@ -816,13 +817,13 @@ class Overlay:
         # map banner
         by = y + S(42)
         rrect(c, x + S(12), by, x + w - S(12), by + S(56), S(10), fill="#1a1d26", outline=LINE)
-        art = self.image(self.d.map_art.get(live.get("map")), S(250), ceil=True)
-        if art:   # map art on the right, fading into the solid left side where the text sits
-            c.create_image(x + w - S(13), by + S(28), image=art, anchor="e")
-            for i in range(8):
-                fx = x + w - S(13) - S(250) + i * S(8)
-                c.create_rectangle(fx, by + S(1), fx + S(8), by + S(55), fill="#1a1d26", outline="",
-                                   stipple=("gray75", "gray75", "gray50", "gray50", "gray25", "gray25", "gray12", "gray12")[i])
+        bw, bh = w - S(26), S(54)
+        art = self.image_cover(self.d.map_art.get(live.get("map")), bw, bh)
+        if art:   # the map picture runs under the text too; a light shade on the left keeps the text readable
+            c.create_image(x + S(13), by + S(1), image=art, anchor="nw")
+            for i, st in enumerate(("gray50", "gray50", "gray25", "gray25", "gray12", "gray12")):
+                fx = x + S(13) + i * S(22)
+                c.create_rectangle(fx, by + S(1), fx + S(22), by + S(55), fill="#0b0d12", outline="", stipple=st)
         mapname = self.d.maps.get(live.get("map"), (live.get("map") or "").split("/")[-1])
         c.create_text(x + S(24), by + S(22), text=mapname.upper(), anchor="w", fill="#fff", font=(FONT, S(17), "bold italic"))
         side = {"Red": "공격", "Blue": "수비"}.get(live.get("side"), "")
@@ -935,10 +936,18 @@ class Overlay:
             for i, p in enumerate([p for p in players if p.get("team") == team][:5]):
                 self.loading_box(x0, U(178 + 167 * i + 26), U, p, p.get("puuid") == me)
 
+    def outlined(self, x, y, **kw):
+        """Text with a dark outline so it stays readable over the busy picture behind a semi-transparent card."""
+        for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1), (0, 1), (1, 0), (-1, 0), (0, -1)):
+            self.c.create_text(x + dx, y + dy, **dict(kw, fill="#05070a"))
+        return self.c.create_text(x, y, **kw)
+
     def loading_box(self, x, y, U, p, is_me):
         c = self.c
         w, h = U(334), U(94)
-        rrect(c, x, y, x + w, y + h, U(6), fill="#0f1117", outline="#5a2832" if is_me else "#262a35")
+        txt = self.outlined
+        # semi-transparent: the dark fill is a 75% dither (the overlay is a colour-keyed window, so no real alpha)
+        rrect(c, x, y, x + w, y + h, U(6), fill="#0f1117", stipple="gray75", outline="#5a2832" if is_me else "#262a35")
         # rank icon (or ?)
         ri = self.image(self.d.tier_icons.get(p.get("tier")), U(30)) if p.get("tier") else None
         if ri:
@@ -949,13 +958,13 @@ class Overlay:
         rc = p.get("recent")
         tx = x + U(64)
         if not rc:
-            c.create_text(tx, y + h // 2, text="전적 불러오는 중…", anchor="w", fill=DIM, font=(FONT, U(9)))
+            txt(tx, y + h // 2, text="전적 불러오는 중…", anchor="w", fill="#e4e7ee", font=(FONT, U(9)))
             return
         if not rc.get("games"):
-            c.create_text(tx, y + h // 2, text="최근 경기 기록이 없어요", anchor="w", fill=DIM, font=(FONT, U(9)))
+            txt(tx, y + h // 2, text="최근 경기 기록이 없어요", anchor="w", fill="#e4e7ee", font=(FONT, U(9)))
             return
-        c.create_text(tx, y + U(22), text="승률 %d%%" % rc.get("winRate", 0), anchor="w", fill=TEXT, font=(FONT, U(9), "bold"))
-        c.create_text(tx, y + U(41), text="%.2f K/D" % rc.get("kd", 0), anchor="w", fill="#c9ccd6", font=(FONT, U(8)))
+        txt(tx, y + U(22), text="승률 %d%%" % rc.get("winRate", 0), anchor="w", fill=TEXT, font=(FONT, U(9), "bold"))
+        txt(tx, y + U(41), text="%.2f K/D" % rc.get("kd", 0), anchor="w", fill="#c9ccd6", font=(FONT, U(8)))
         for j, won in enumerate(rc["games"][:5]):
             bx = tx + j * U(24)
             col = "#3a6fd8" if won is True else "#d8434f" if won is False else "#3a3e48"
@@ -967,7 +976,7 @@ class Overlay:
                                           (rc.get("adr"), "평균 데미지"), (rc.get("acs"), "평균 점수"))):
             if val is None:
                 continue
-            c.create_text(rx, y + U(22 + 21 * k), text="%s %s" % (val, label), anchor="w", fill="#c9ccd6", font=(FONT, U(8)))
+            txt(rx, y + U(22 + 21 * k), text="%s %s" % (val, label), anchor="w", fill="#e4e7ee", font=(FONT, U(8), "bold"))
 
     def draw_table(self):
         live, S = self.d.live, self.S
@@ -1012,6 +1021,58 @@ class Overlay:
             img = None
         self.imgs[key] = img
         return img
+
+    def image_cover(self, url, w, h):
+        """PhotoImage of url scaled to cover w x h and cropped to exactly that box. Large pictures are averaged
+        down (box filter) so they stay smooth; Tk itself can only drop pixels."""
+        key = (url, "cover", w, h)
+        if key in self.imgs:
+            return self.imgs[key]
+        data = self.d.img_bytes.get(url)
+        if data is None:
+            self.d.want_image(url)
+            return None
+        out = None
+        try:
+            src = tk.PhotoImage(data=data)
+            iw, ih = src.width(), src.height()
+            ch = min(ih, max(1, round(iw * h / w)))                # centre band with the banner's aspect ratio
+            y1 = (ih - ch) // 2
+            band = tk.PhotoImage()
+            band.tk.call(band, "copy", src, "-from", 0, y1, iw, y1 + ch)
+            out = self._box_down(band, iw, ch, w, h)
+        except Exception:
+            out = None
+        if out is None:
+            out = self.image(url, w, ceil=True)
+        self.imgs[key] = out
+        return out
+
+    @staticmethod
+    def _box_down(img, sw, sh, w, h):
+        ppm = bytes(img.tk.call(img, "data", "-format", "ppm"))
+        head = ppm.split(b"\n", 3)
+        pix = head[3]
+        if sw < w or sh < h:                                       # smaller than the box: let Tk stretch it instead
+            return None
+        xs = [(i * sw // w, max(i * sw // w + 1, (i + 1) * sw // w)) for i in range(w)]
+        rows = []
+        for y in range(sh):
+            row = pix[y * sw * 3:(y + 1) * sw * 3]
+            r = bytearray(w * 3)
+            for i, (a, b) in enumerate(xs):
+                n = b - a
+                r[i * 3] = sum(row[a * 3:b * 3:3]) // n
+                r[i * 3 + 1] = sum(row[a * 3 + 1:b * 3:3]) // n
+                r[i * 3 + 2] = sum(row[a * 3 + 2:b * 3:3]) // n
+            rows.append(r)
+        out = bytearray()
+        for j in range(h):
+            y0, y1 = j * sh // h, max(j * sh // h + 1, (j + 1) * sh // h)
+            n = y1 - y0
+            for k in range(w * 3):
+                out.append(sum(rows[y][k] for y in range(y0, y1)) // n)
+        return tk.PhotoImage(data=b"P6\n%d %d\n255\n" % (w, h) + bytes(out), format="ppm")
 
     def draw_post(self):
         r, S, c = self.d.post[1], self.S, self.c

@@ -50,12 +50,13 @@ user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
 kernel32.OpenProcess.restype = wt.HANDLE
 
 # ---- game constants (seconds). These change with patches; edit here if Riot changes them.
-CAMP_FIRST = {"blue": 90, "gromp": 102, "wolves": 90, "raptors": 90, "red": 90, "krugs": 102}
+CAMP_FIRST = {"blue": 55, "gromp": 67, "wolves": 55, "raptors": 55, "red": 55, "krugs": 67}      # 0:55 / 1:07 since patch 26.1
 SCUTTLE_FIRST = 175          # 2:55
 CAMP_RESPAWN = {"blue": 300, "red": 300, "gromp": 135, "wolves": 135, "raptors": 135, "krugs": 135}
 SCUTTLE_RESPAWN = 150
 KEYS = {"F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78, "INSERT": 0x2D, "HOME": 0x24, "PAGEUP": 0x21}
-MARK_RADIUS = 0.045          # of the minimap size: how close the cursor must be to a camp
+CAMP_NEAR = 2800            # map units: the camera must be this close to a camp for a kill to count for it
+MARK_RADIUS = 0.075          # of the minimap size: how close the cursor must be to a camp
 EPIC = {                      # name: (first spawn, respawn after kill)
     "dragon": (300, 300),
     "baron": (1200, 360),
@@ -142,13 +143,69 @@ def fmt(sec):
     return "%d:%02d" % (sec // 60, sec % 60)
 
 
+
+# ---------------------------------------------------------------- minimap camera box (screen capture)
+gdi32 = ctypes.windll.gdi32
+
+
+class _BIH(ctypes.Structure):
+    _fields_ = [("s", wt.DWORD), ("w", wt.LONG), ("h", wt.LONG), ("p", wt.WORD), ("b", wt.WORD), ("c", wt.DWORD),
+                ("si", wt.DWORD), ("x", wt.LONG), ("y", wt.LONG), ("u", wt.DWORD), ("i", wt.DWORD)]
+
+
+def grab(x, y, size):
+    """BGRA bytes of a square screen region (read-only screen capture; nothing is stored or sent)."""
+    hdc = user32.GetDC(0)
+    mdc = gdi32.CreateCompatibleDC(hdc)
+    bmp = gdi32.CreateCompatibleBitmap(hdc, size, size)
+    try:
+        gdi32.SelectObject(mdc, bmp)
+        if not gdi32.BitBlt(mdc, 0, 0, size, size, hdc, int(x), int(y), 0x00CC0020):
+            return None
+        bi = _BIH(ctypes.sizeof(_BIH), size, -size, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = (ctypes.c_ubyte * (size * size * 4))()
+        gdi32.GetDIBits(mdc, bmp, 0, size, buf, ctypes.byref(bi), 0)
+        return bytes(buf)
+    finally:
+        gdi32.DeleteObject(bmp)
+        gdi32.DeleteDC(mdc)
+        user32.ReleaseDC(0, hdc)
+
+
+_WHITE = bytes(1 if v >= 225 else 0 for v in range(256))
+
+
+def camera_box(data, size):
+    """The white camera rectangle League draws on its minimap -> (cx, cy) as 0..1 fractions of the map
+    (y up), or None. Looks for the longest white horizontal and vertical lines."""
+    b = data[0::4].translate(_WHITE)
+    g = data[1::4].translate(_WHITE)
+    r = data[2::4].translate(_WHITE)
+    m = (int.from_bytes(b, "little") & int.from_bytes(g, "little") & int.from_bytes(r, "little")).to_bytes(len(b), "little")
+
+    def lines(rows):
+        best = [max((len(p) for p in row.split(b"\x00")), default=0) for row in rows]
+        top = max(best)
+        if top < size * 0.1:
+            return None
+        idx = [i for i, v in enumerate(best) if v >= top * 0.8]
+        lo, hi = min(idx), max(idx)
+        return (lo, hi) if hi - lo > size * 0.04 else None
+
+    hr = lines([m[i * size:(i + 1) * size] for i in range(size)])
+    vr = lines([m[j::size] for j in range(size)])
+    if not hr or not vr:
+        return None
+    return ((vr[0] + vr[1]) / 2 / size, 1 - (hr[0] + hr[1]) / 2 / size)
+
+
 # ---------------------------------------------------------------- data
 class Data:
     """Polls Whip (settings) and the game (clock + kill events) in the background."""
 
     def __init__(self, port, demo=False):
         self.port, self.demo = port, demo
-        self.cfg = {"enabled": True, "size": 0.27, "x": 0.0, "y": 0.0, "font": 1.0, "left": False, "key": "F8", "auto": True, "estimate": False, "alive": True, "adj": 1.0}
+        self.cfg = {"enabled": True, "size": 0.27, "x": 0.0, "y": 0.0, "font": 1.0, "left": False, "key": "F8", "auto": True, "estimate": False, "alive": False, "adj": 1.0, "auto_mark": True}
         self.preview = 0.0
         self.clock = None            # (game time, wall time when read)
         self.kills = []              # [(kind, event time, team or None, dragon type)]
@@ -158,9 +215,17 @@ class Data:
         self.ctx.check_hostname = False
         self.ctx.verify_mode = ssl.CERT_NONE
         self.want_game = False
+        self.marks = {}               # camp id -> game time it comes back (set by F8 or automatically)
+        self.mm = None                # minimap rectangle on screen (x, y, size), set by the overlay while the game is in front
+        self.cam = None               # (map x, map y, wall time): centre of the camera box on the minimap
+        self.my_cs = None
+        self.my_name = None
+        self.last_gt = 0.0
+        self.note = ("", 0.0)
         if not demo:
             threading.Thread(target=self.run_cfg, daemon=True).start()
             threading.Thread(target=self.run_game, daemon=True).start()
+            threading.Thread(target=self.run_cam, daemon=True).start()
 
     def save_cfg(self):
         try:
@@ -176,7 +241,7 @@ class Data:
             with urllib.request.urlopen("http://127.0.0.1:%d/api/config" % self.port, timeout=3) as r:
                 j = json.load(r)
             t = (j.get("lol") or {}).get("timers") or {}
-            self.cfg.update({k: t[k] for k in ("enabled", "size", "x", "y", "font", "left", "key", "auto", "estimate", "alive", "adj") if k in t})
+            self.cfg.update({k: t[k] for k in ("enabled", "size", "x", "y", "font", "left", "key", "auto", "estimate", "alive", "adj", "auto_mark") if k in t})
             self.preview = float(j.get("lolTimersPreview") or 0)
         except Exception:
             pass
@@ -185,6 +250,36 @@ class Data:
         while True:
             self.get_cfg()
             time.sleep(1.5)
+
+    def run_cam(self):
+        """Reads where the camera is on the minimap (white box). Only while the game window is in front."""
+        while True:
+            time.sleep(0.25)
+            mm = self.mm
+            if not (self.want_game and mm and self.in_game and self.cfg.get("enabled", True) and self.cfg.get("auto_mark", True)):
+                continue
+            try:
+                size = int(mm[2])
+                data = grab(mm[0], mm[1], size)
+                c = camera_box(data, size) if data else None
+                if c:
+                    self.cam = (c[0] * MAP, c[1] * MAP, time.time())
+            except Exception:
+                pass
+
+    def auto_mark(self, gt):
+        """My creep score went up: if the camera is on a jungle camp, that camp was just killed -> start its respawn timer."""
+        cam = self.cam
+        if not cam or time.time() - cam[2] > 3:
+            return
+        best, bd = None, CAMP_NEAR
+        for cid, kind, (gx, gy), first, respawn in camp_list():
+            dd = ((gx - cam[0]) ** 2 + (gy - cam[1]) ** 2) ** 0.5
+            if dd < bd and gt >= first:
+                best, bd = (cid, respawn), dd
+        if best:
+            self.marks[best[0]] = gt + best[1]
+            self.note = ("캠프 타이머 자동 시작 %s" % fmt(best[1]), time.time() + 1.5)
 
     def live(self, path):
         with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/" + path, timeout=2, context=self.ctx) as r:
@@ -201,6 +296,22 @@ class Data:
                 st = self.live("gamestats")
                 self.clock = (float(st.get("gameTime") or 0), time.time())
                 self.in_game = True
+                gt = self.clock[0]
+                if gt < self.last_gt - 5:                 # a new game
+                    self.marks, self.my_cs, self.kills = {}, None, []
+                self.last_gt = gt
+                try:
+                    if not self.my_name:
+                        self.my_name = self.live("activeplayername")
+                    for p in self.live("playerlist") or []:
+                        if self.my_name in (p.get("riotId"), p.get("summonerName"), p.get("riotIdGameName")):
+                            cs = int((p.get("scores") or {}).get("creepScore") or 0)
+                            if self.my_cs is not None and cs > self.my_cs and self.cfg.get("auto_mark", True):
+                                self.auto_mark(gt)
+                            self.my_cs = cs
+                            break
+                except Exception:
+                    pass
                 if n % 3 == 0:
                     try:                       # the kill list is optional: the clock alone already gives the first-spawn timers
                         ev = (self.live("eventdata") or {}).get("Events") or []
@@ -317,7 +428,6 @@ class Overlay:
         self.game_hwnd = None
         self.fg_ok = False
         self.last_fg = self.last_top = self.last_beat = self.last_parent = 0
-        self.marks = {}               # camp id -> game time it respawns (you press the hotkey on a camp you just cleared)
         self.toast = ("", 0.0)
         self.key_was = False
         self.last_gt = 0.0
@@ -439,7 +549,7 @@ class Overlay:
             if dd < bd:
                 best, bd = (cid, respawn), dd
         if best:
-            self.marks[best[0]] = gt + best[1]
+            self.d.marks[best[0]] = gt + best[1]
             self.toast = ("타이머 시작 %s" % fmt(best[1]), time.time() + 1.5)
         else:
             self.toast = ("미니맵의 캠프 위에 마우스를 두고 누르세요", time.time() + 2.0)
@@ -472,10 +582,11 @@ class Overlay:
             gt, kills = d.now(), d.kills
         else:
             return
-        if gt < self.last_gt - 5:                    # a new game started
-            self.marks = {}
-        self.last_gt = gt
         mx, my, ms = self.minimap(W, H)
+        if self.fg_ok:
+            d.mm = (self.geom[0] + mx, self.geom[1] + my, ms)
+        if d.note[1] > now:
+            c.create_text(mx + ms / 2, my - 14, text=d.note[0], fill="#ffcd3c", font=(FONT, max(9, int(H * 0.012)), "bold"))
         if previewing or self.demo:
             c.create_rectangle(mx, my, mx + ms, my + ms, outline="#ffcd3c", width=2, dash=(6, 4))
             c.create_text(mx + 6, my - 12, anchor="w", fill="#ffcd3c", font=(FONT, int(10 * d.cfg.get("font", 1) + 2), "bold"),
@@ -489,7 +600,7 @@ class Overlay:
         font = (FONT, fs, "bold")
         NAMES = {"dragon": "용", "baron": "바론", "herald": "전령"}
         slots = {}                                  # Baron and Herald share one pit: stack their labels
-        for kind, (gx, gy), left in all_timers(gt, kills, self.marks, d.cfg.get("estimate", False), d.cfg.get("alive", True)):
+        for kind, (gx, gy), left in all_timers(gt, kills, self.d.marks, d.cfg.get("estimate", False), d.cfg.get("alive", False)):
             key = (round(gx / 400), round(gy / 400))
             n = slots.get(key, 0)
             slots[key] = n + 1
