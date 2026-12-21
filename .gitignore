@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.exe
+*.zip
+site/.wrangler/
+site/public/version.json
+whip/build.txt
+*.log
+.env*
+*.pem
+*.key

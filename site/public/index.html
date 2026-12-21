@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whip — VALORANT · LoL 로컬 도우미</title>
+<meta name="description" content="VALORANT와 리그 오브 레전드를 위한 비공식 로컬 도우미. 전적, 상점, 인게임 오버레이.">
+<link rel="icon" href="whip.ico">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{--bg:#0B0C11;--bg-2:#12141B;--line:rgba(255,255,255,0.08);--text:#ECEEF4;--muted:#8B90A0;--accent:#F4F5F9;--accent-2:#4FE0C8;--warn:#F5B841;
+--sans:"Pretendard Variable",Pretendard,"Segoe UI","Malgun Gothic",system-ui,sans-serif;--mono:"JetBrains Mono",Consolas,"Malgun Gothic",monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:#2a2e3a var(--bg)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:#2a2e3a}
+::selection{background:var(--accent);color:#0B0C11}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+body{background-color:var(--bg);background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:40px 40px;
+  color:var(--text);font:15px/1.7 var(--sans);word-break:keep-all;overflow-wrap:break-word;overflow-x:hidden}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(0,0,0,.6) 100%)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px;position:relative;z-index:1}
+.mono{font-family:var(--mono);text-transform:uppercase;letter-spacing:.12em}
+a{color:inherit}
+
+/* header */
+header{position:sticky;top:0;z-index:20}
+header::before{content:"";position:absolute;inset:0;background:rgba(11,12,17,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);opacity:0;transition:opacity .25s}
+header.scrolled::before{opacity:1}
+.bar{max-width:1120px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;gap:12px;position:relative}
+.bar img{width:32px;height:32px}
+.bar b{font-size:19px;font-weight:900;letter-spacing:-.02em}
+nav{margin-left:auto;display:flex;gap:26px}
+nav a{position:relative;color:var(--muted);text-decoration:none;font-size:14px;padding:4px 0}
+nav a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .25s}
+nav a:hover{color:var(--text)}
+nav a:hover::after,nav a:focus-visible::after{transform:scaleX(1)}
+.hbtn{margin-left:14px;text-decoration:none;font-size:13px;font-weight:700;padding:6px 14px;border:1px solid var(--accent);color:var(--accent);position:relative}
+.hbtn::after{content:"";position:absolute;inset:0;background:var(--accent);opacity:0;transition:opacity .2s;z-index:-1}
+.hbtn:hover{color:#0B0C11}
+.hbtn:hover::after{opacity:.9}
+.hbtn{isolation:isolate}
+.hbtn::after{z-index:-1}
+
+/* hero */
+.hero{position:relative;display:grid;gap:44px;padding:64px 0 72px;align-items:center}
+.hero::before{content:"";position:absolute;top:-30%;bottom:-20%;left:50%;width:100vw;transform:translateX(-50%);pointer-events:none;z-index:-1;
+  background:radial-gradient(620px 420px at 32% 42%,rgba(255,255,255,.07),transparent 70%)}
+.hero::after{content:"";position:absolute;top:-72px;right:calc(50% - 50vw);width:46vw;height:420px;pointer-events:none;z-index:-1;
+  background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 2px,transparent 2px 18px);
+  -webkit-mask-image:linear-gradient(225deg,#000,transparent 65%);mask-image:linear-gradient(225deg,#000,transparent 65%)}
+.copy{text-align:center;min-width:0}
+.kicker{font-size:11px;color:var(--muted);display:flex;gap:10px;align-items:center;justify-content:center;margin-bottom:18px}
+.kicker i{width:7px;height:7px;flex:none;background:var(--accent);animation:blink 1.4s steps(2,jump-none) infinite}
+@keyframes blink{50%{opacity:.15}}
+h1{font-size:clamp(34px,6vw,60px);line-height:1.15;letter-spacing:-.02em;font-weight:900}
+h1 em{font-style:normal;background:#fff;color:#0b0c11;-webkit-text-fill-color:#0b0c11;padding:.02em .16em .06em;margin-left:-.16em;display:inline-block;line-height:1.12;box-shadow:0 0 36px rgba(255,255,255,.22)}
+.lead{color:var(--muted);font-size:17px;max-width:520px;margin:20px auto 30px}
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:10px;background:var(--accent);color:#0B0C11;text-decoration:none;font-weight:800;font-size:16px;padding:17px 38px 17px 30px;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%)}
+.btn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2}
+.btn::before{content:"";position:absolute;inset:0;background:#000;opacity:0;transition:opacity .2s}
+.btn::after{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-140%)}
+.btn:hover::before{opacity:.1}
+.btn:hover::after{animation:sweep .7s ease-out}
+.btn:focus-visible{outline-offset:-5px;outline-color:#0B0C11}
+@keyframes sweep{to{transform:translateX(340%)}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px;list-style:none}
+.chips li{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--muted);border:1px solid var(--line);background:var(--bg-2);padding:4px 10px}
+
+/* result card mockup — to use a real screenshot, replace everything inside .shot with <img src="shot.png" alt=""> */
+.stage{perspective:1100px;justify-self:center;width:100%;max-width:420px;min-width:0}
+.shot{position:relative;background:linear-gradient(160deg,#171a23,var(--bg-2));border:1px solid var(--line);padding:22px;transform:rotateY(-8deg) rotateX(var(--rx,0deg)) translateZ(0);transition:transform .25s ease-out;box-shadow:0 30px 60px rgba(0,0,0,.45),0 0 40px rgba(255,255,255,.06)}
+.shot i.c{position:absolute;width:18px;height:18px;border:2px solid var(--accent)}
+.c.tl{left:-6px;top:-6px;border-right:0!important;border-bottom:0!important}
+.c.tr{right:-6px;top:-6px;border-left:0!important;border-bottom:0!important}
+.c.bl{left:-6px;bottom:-6px;border-right:0!important;border-top:0!important}
+.c.brr{right:-6px;bottom:-6px;border-left:0!important;border-top:0!important}
+.mrow{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--muted)}
+.result{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:14px 0 18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.result strong{display:block;font-size:30px;font-weight:900;letter-spacing:-.02em;color:var(--accent-2);line-height:1.1}
+.result span{font-family:var(--mono);font-size:15px}
+.grade{width:66px;height:66px;flex:none;display:grid;place-items:center;font-size:38px;font-weight:900;color:#17130a;background:var(--warn);clip-path:polygon(0 0,100% 0,100% 74%,74% 100%,0 100%)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+.stats div{background:var(--bg-2);padding:10px 4px;text-align:center;min-width:0}
+.stats b{display:block;font-family:var(--mono);font-size:15px;white-space:nowrap}
+.stats small{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--muted)}
+.rr{margin-top:18px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:54px;margin-top:8px}
+.bars i{flex:1;background:rgba(255,255,255,.14);height:var(--h)}
+.bars i.neg{background:rgba(255,70,85,.45)}
+.bars i.now{background:var(--accent-2)}
+
+/* sections */
+section{padding:52px 0;scroll-margin-top:60px}
+h2{font-size:27px;font-weight:800;letter-spacing:-.02em;margin-bottom:24px}
+.ico{width:28px;height:28px;fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:square}
+.grid{display:grid;gap:16px;grid-template-columns:1fr}
+.fc{position:relative;height:100%;transition:transform .25s}
+.box{position:relative;height:100%;background:var(--line);padding:1px;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%)}
+.box::before{content:"";position:absolute;inset:0;background:var(--accent);opacity:0;transition:opacity .25s}
+.in{position:relative;height:100%;background:var(--bg-2);padding:20px 20px 22px;clip-path:polygon(0 0,calc(100% - 17.6px) 0,100% 17.6px,100% 100%,0 100%)}
+.num{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--muted);margin-bottom:14px}
+.in .ico{display:block;margin-bottom:12px}
+.in h3{font-size:16.5px;font-weight:800;letter-spacing:-.01em;margin-bottom:6px}
+.in p{color:var(--muted);font-size:14px}
+.tag{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--warn);border:1px solid rgba(245,184,65,.4);padding:0 6px;margin-left:8px;vertical-align:2px;white-space:nowrap}
+.fc::before,.fc::after,.br::before,.br::after{content:"";position:absolute;width:14px;height:14px;border:0 solid var(--accent);opacity:0;transition:transform .25s,opacity .25s;pointer-events:none;z-index:2}
+.fc::before{left:-5px;top:-5px;border-width:2px 0 0 2px;transform:translate(-8px,-8px)}
+.fc::after{right:-5px;top:-5px;border-width:2px 2px 0 0;transform:translate(8px,-8px)}
+.br::before{left:-5px;bottom:-5px;border-width:0 0 2px 2px;transform:translate(-8px,8px)}
+.br::after{right:-5px;bottom:-5px;border-width:0 2px 2px 0;transform:translate(8px,8px)}
+.fc:hover{transform:translateY(-4px)}
+.fc:hover .box::before{opacity:1}
+.fc:hover::before,.fc:hover::after,.fc:hover .br::before,.fc:hover .br::after{opacity:1;transform:none}
+
+/* install timeline */
+ol.steps{list-style:none;counter-reset:s;display:grid;gap:14px}
+ol.steps li{counter-increment:s;position:relative;padding-left:64px}
+ol.steps li::before{content:"0" counter(s);position:absolute;left:0;top:14px;width:44px;text-align:center;font-family:var(--mono);font-weight:700;font-size:24px;color:var(--accent);line-height:1.2}
+ol.steps li:not(:last-child)::after{content:"";position:absolute;left:22px;top:52px;bottom:-22px;width:1px;background:var(--line)}
+.step{background:var(--bg-2);border:1px solid var(--line);padding:16px 18px}
+.step.opt{border:1px dashed rgba(255,255,255,.22);background:transparent}
+.step b{font-weight:800}
+.step small{display:block;color:var(--muted);font-size:13.5px}
+.step a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.9em;background:#07080b;color:var(--accent-2);border:1px solid var(--line);padding:1px 6px;overflow-wrap:anywhere}
+.note{display:flex;gap:10px;align-items:flex-start;margin-top:18px;border:1px solid var(--line);background:var(--bg-2);padding:11px 14px;color:var(--muted);font-size:13px}
+.note svg{width:18px;height:18px;flex:none;margin-top:2px;fill:none;stroke:var(--accent-2);stroke-width:1.5}
+
+/* warning */
+.warn{border-left:4px solid var(--warn);background-color:rgba(245,184,65,.06);background-image:repeating-linear-gradient(135deg,rgba(245,184,65,.035) 0 10px,transparent 10px 20px);padding:22px 24px}
+.warn h2{display:flex;gap:10px;align-items:center;color:var(--warn);font-size:19px;margin-bottom:8px}
+.warn h2 svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6}
+.warn p{color:#ddd5c1;font-size:14px}
+
+.info{display:grid;gap:16px;grid-template-columns:1fr}
+.info .step{padding:20px}
+.info .ico{margin-bottom:10px}
+.info h3{font-size:16px;font-weight:800;margin-bottom:6px}
+.info p{color:var(--muted);font-size:14px}
+
+footer{margin-top:44px;padding:26px 0 44px;position:relative;display:grid;gap:14px;color:var(--muted);font-size:12px}
+footer::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,var(--accent),transparent)}
+.brand{display:flex;gap:8px;align-items:center;white-space:nowrap}
+.brand img{width:20px;height:20px}
+
+/* reveal (only when JS runs, so content never stays hidden without it) */
+.js .reveal{opacity:0;transform:translateY(18px);transition:opacity .5s ease,transform .5s ease;transition-delay:var(--d,0ms)}
+.js .reveal.on{opacity:1;transform:none}
+
+
+/* ===== polish v2 ===== */
+:root{--gold:#E8B84A}
+.progress{position:fixed;top:0;left:0;height:2px;width:100%;background:linear-gradient(90deg,#fff,var(--warn));transform-origin:left;transform:scaleX(0);z-index:30;pointer-events:none}
+.hero::before{background:radial-gradient(620px 420px at 30% 42%,rgba(255,255,255,.08),transparent 70%),radial-gradient(520px 360px at 85% 70%,rgba(255,255,255,.04),transparent 70%);animation:drift 14s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translateX(-50%) translateY(14px) scale(1.04)}}
+h1 em{font-style:normal;background:#fff;color:#0b0c11;-webkit-text-fill-color:#0b0c11;padding:.02em .16em .06em;margin-left:-.16em;display:inline-block;line-height:1.12;box-shadow:0 0 36px rgba(255,255,255,.22)}
+/* first screen = hero only: the features section starts below the fold */
+.hero{box-sizing:border-box;min-height:calc(100vh - 54px);min-height:calc(100svh - 54px);align-content:center}
+@keyframes shine{to{background-position:-200% 0}}
+.kicker i{box-shadow:0 0 10px var(--accent)}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center}
+.btn2{display:inline-flex;align-items:center;font-weight:700;font-size:14px;color:var(--text);text-decoration:none;padding:16px 22px;border:1px solid var(--line);background:rgba(255,255,255,.03);transition:border-color .2s,background .2s}
+.btn2:hover{border-color:var(--accent);background:rgba(255,255,255,.08)}
+.btn{box-shadow:0 10px 30px -8px rgba(255,255,255,.28)}
+.chips li::before{content:"";display:inline-block;width:5px;height:5px;background:var(--accent-2);margin-right:7px;vertical-align:1px}
+/* mode tabs */
+.tabs{display:flex;gap:0;margin:-4px 0 14px;border:1px solid var(--line);width:max-content;max-width:100%}
+.tabs button{font:700 11px var(--mono);letter-spacing:.12em;color:var(--muted);background:transparent;border:0;padding:6px 14px;cursor:pointer;transition:color .2s,background .2s}
+.tabs button[aria-selected=true]{color:#0B0C11;background:var(--accent)}
+.tabs button[data-m=lol][aria-selected=true]{color:#17130a;background:var(--gold)}
+.pane[hidden]{display:none}
+.pane{animation:fadein .35s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}}
+.shot{animation:floaty 7s ease-in-out infinite}
+@keyframes floaty{50%{translate:0 -8px}}
+.shot::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent,rgba(79,224,200,.07),transparent) no-repeat 0 -60px/100% 60px;animation:scan 5s linear infinite;pointer-events:none}
+@keyframes scan{to{background-position:0 100vh}}
+.bars i{transform-origin:bottom;animation:grow .8s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*70ms)}
+@keyframes grow{from{transform:scaleY(0)}}
+.shot[data-mode=lol]{border-color:rgba(232,184,74,.35);box-shadow:0 30px 60px rgba(0,0,0,.45),0 0 40px rgba(232,184,74,.1)}
+.shot[data-mode=lol] i.c{border-color:var(--gold)}
+.lolrow{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:18px}
+.lolrow div{background:var(--bg-2);padding:10px 8px;text-align:center}
+.lolrow b{display:block;font-family:var(--mono);font-size:14px;color:var(--gold)}
+.lolrow small{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--muted)}
+.lolrow.items b{font-size:12px}
+.pane.lolp .result strong{color:var(--gold)}
+.pane.lolp .grade{background:var(--gold)}
+/* section heads */
+h2{display:flex;flex-direction:column;gap:6px}
+h2::before{content:attr(data-k);font:700 11px var(--mono);letter-spacing:.18em;color:var(--accent)}
+.warn h2{flex-direction:row}
+.warn h2::before{content:none}
+.fc .in::after{content:"";position:absolute;right:0;bottom:0;width:60%;height:60%;background:radial-gradient(circle at 100% 100%,rgba(255,255,255,.08),transparent 70%);opacity:0;transition:opacity .3s;pointer-events:none}
+.fc:hover .in::after{opacity:1}
+.fc:nth-child(n) .ico{transition:transform .3s}
+.fc:hover .ico{transform:scale(1.12) rotate(-4deg)}
+.step{transition:border-color .2s,transform .2s}
+ol.steps li:hover .step{border-color:rgba(255,255,255,.4)}
+.info .step:hover{border-color:rgba(255,255,255,.3)}
+/* CTA band */
+.cta{position:relative;margin-top:36px;padding:44px 24px;text-align:center;border:1px solid var(--line);background:linear-gradient(160deg,rgba(255,255,255,.07),transparent 55%),var(--bg-2);clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px))}
+.cta h2{align-items:center;margin-bottom:10px;font-size:26px}
+.cta p{color:var(--muted);margin-bottom:22px}
+footer{grid-template-columns:1fr}
+.flinks{display:flex;gap:18px;flex-wrap:wrap}
+.flinks a{color:var(--muted);text-decoration:none;font-size:13px;transition:color .2s}
+.flinks a:hover{color:var(--accent)}
+.js .reveal{transform:translateY(22px) scale(.985)}
+.js .reveal.on{transform:none}
+@media (min-width:980px){.cta-row{justify-content:flex-start}footer{grid-template-columns:auto 1fr}}
+@media (max-width:420px){.cta{padding:34px 16px}.btn{padding:16px 28px 16px 22px;font-size:15px}.btn2{padding:14px 18px}.tabs button{padding:6px 10px}}
+@media (prefers-reduced-motion:reduce){.progress{display:none}.shot{animation:none}}
+
+/* stat strip */
+.stripw{position:relative;margin:8px 0 12px}
+.stripw>i{position:absolute;width:18px;height:18px;border:2px solid var(--accent);z-index:2;pointer-events:none}
+.stripw .a{left:-6px;top:-6px;border-right:0;border-bottom:0}.stripw .b{right:-6px;top:-6px;border-left:0;border-bottom:0}
+.stripw .c{left:-6px;bottom:-6px;border-right:0;border-top:0}.stripw .d{right:-6px;bottom:-6px;border-left:0;border-top:0}
+.strip{background:var(--line);padding:1px;clip-path:polygon(0 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%)}
+.cells{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);clip-path:polygon(0 0,100% 0,100% calc(100% - 23px),calc(100% - 23px) 100%,0 100%)}
+.sc{position:relative;padding:24px 20px 14px;background:rgba(18,20,27,.94);transition:background .25s;min-width:0}
+.sc::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .35s ease-out}
+.sc:hover{background:rgba(26,29,39,.96)}
+.sc:hover::before{transform:scaleX(1)}
+.sc .ix{position:absolute;left:14px;top:8px;font:400 11px var(--mono);letter-spacing:.12em;color:var(--muted)}
+.sc .n{display:flex;align-items:baseline;gap:4px;font:900 32px/1.1 var(--sans);letter-spacing:-.03em;color:#fff;white-space:nowrap}
+.sc .n small{font-size:.45em;font-weight:700;letter-spacing:0;color:var(--muted)}
+.sc .l{display:block;margin-top:4px;font:400 12px var(--mono);letter-spacing:.12em;color:var(--muted)}
+.sc.mint .n{color:var(--accent-2)}
+.sc.mint svg{width:.6em;height:.6em;align-self:center;margin-right:6px;fill:none;stroke:var(--accent-2);stroke-width:2;stroke-linecap:square;stroke-linejoin:miter}
+@media (min-width:900px){.cells{grid-template-columns:repeat(4,1fr)}.sc .n{font-size:52px}.sc{padding:34px 24px 26px}}
+@media (max-width:420px){.sc{padding:30px 14px 18px}.sc .l{font-size:11px;letter-spacing:.08em}}
+
+@media (min-width:640px){.grid,.info{grid-template-columns:repeat(2,1fr)}}
+@media (min-width:980px){
+  .grid{grid-template-columns:repeat(3,1fr)}
+  .hero{grid-template-columns:1.1fr .9fr;gap:56px;padding:92px 0 96px}
+  .copy{text-align:left}
+  .kicker,.chips{justify-content:flex-start}
+  .lead{margin-left:0}
+  footer{grid-template-columns:auto 1fr;gap:40px;align-items:start}
+  footer p{text-align:right;max-width:640px;justify-self:end}
+}
+@media (max-width:768px){nav a:not([href="account.html"]){display:none}nav a[href="account.html"]{color:var(--text);padding:6px 10px}.hbtn{margin-left:6px}.stage{max-width:340px}}
+@media (max-width:420px){
+  .wrap,.bar{padding-left:18px;padding-right:18px}
+  .kicker{font-size:10px;letter-spacing:.08em;text-align:left}
+  .shot{padding:16px}
+  .stats b{font-size:12.5px}
+  ol.steps li{padding-left:48px}
+  ol.steps li::before{width:32px;font-size:18px}
+  ol.steps li:not(:last-child)::after{left:16px;top:46px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .js .reveal{opacity:1;transform:none}
+  .fc:hover{transform:none}
+}
+/* larger default scale on desktop */
+@media (min-width:900px){
+.wrap,.bar{max-width:1280px}
+h1{font-size:clamp(52px,5.4vw,84px)}
+.kicker{font-size:12px}
+.lead{font-size:20px;max-width:640px}
+.btn{font-size:18px;padding:20px 44px 20px 34px}.btn svg{width:22px;height:22px}
+.btn2{font-size:16px;padding:19px 26px}
+.hero{gap:64px}
+}
+/* first screen = hero + stat strip */
+.hero{min-height:0!important;align-content:start;padding-top:clamp(20px,4vh,44px)!important;padding-bottom:clamp(28px,5vh,48px)!important}
+@media (min-width:980px){.hero{gap:56px}}
+.stripw{margin-top:0}
+/* first screen ends right under the stat strip: features stay below the fold */
+.first{display:flex;flex-direction:column;min-height:calc(100vh - 60px);min-height:calc(100svh - 60px)}
+.first .hero{flex:1 1 auto;align-content:center}
+.first .stripw{margin-bottom:76px}
+/* feature groups */
+.grp{display:flex;align-items:center;gap:12px;margin:34px 0 14px;font-size:15px}
+.grp b{font-size:clamp(14px,1.7vw,18px);font-weight:900;letter-spacing:.02em;padding:4px 13px;border-radius:99px;border:1.5px solid #ff4655;color:#ff6b78;background:rgba(255,70,85,.07)}
+.grp small{color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:.08em}
+.grp i{flex:1;height:1px;background:linear-gradient(90deg,#ff465566,transparent)}
+.grp.lol b{border-color:#c8aa6e;color:#e6c98a;background:rgba(200,170,110,.08)}
+.grp.lol i{background:linear-gradient(90deg,#c8aa6e66,transparent)}
+.grp.all b{border-color:#8a90a0;color:#c9ccd6;background:rgba(255,255,255,.04)}
+.grp.all i{background:linear-gradient(90deg,#8a90a066,transparent)}
+.grid+.grp{margin-top:44px}
+</style>
+</head>
+<body>
+<script>document.documentElement.classList.add("js")</script>
+<div class="progress" id="prog" aria-hidden="true"></div>
+<header>
+  <div class="bar"><img src="whip.png" alt=""><b>Whip</b><nav><a href="#features">기능</a><a href="#install">설치</a><a href="#safety">주의사항</a><a href="account.html">계정</a></nav><a class="hbtn" href="Whip-Setup.exe" download>다운로드</a></div>
+</header>
+<div class="wrap">
+
+<div class="first">
+<div class="hero">
+  <div class="copy">
+    <div class="kicker mono"><i></i>// VALORANT · LEAGUE OF LEGENDS · LOCAL COMPANION</div>
+    <h1>남들보다<br><em>앞서나가세요</em></h1>
+    <p class="lead">VALORANT와 리그 오브 레전드의 전적, 상점, 인게임 정보를 내 PC에서 바로 보는 프로그램이에요.</p>
+    <div class="cta-row"><a class="btn" href="Whip-Setup.exe" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M6.5 10l5.500 5.500L17.500 10M4 20h16"/></svg>Windows용 다운로드</a><a class="btn2" href="#features">기능 둘러보기 ↓</a></div>
+    <ul class="chips"><li>Windows 10 · 11</li><li>무료</li></ul>
+  </div>
+
+  <!-- RESULT CARD MOCKUP (sample data only). Replace the contents of .shot with a real screenshot later. -->
+  <div class="stage" aria-label="경기 결과 카드 예시">
+    <div class="shot" data-mode="val">
+      <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c brr"></i>
+      <div class="tabs" role="tablist" aria-label="게임 선택"><button role="tab" aria-selected="true" data-m="val">VALORANT</button><button role="tab" aria-selected="false" data-m="lol">LoL</button></div>
+      <div class="pane" data-p="val">
+      <div class="mrow mono"><span>MAP · ASCENT</span><span>SAMPLE</span></div>
+      <div class="result"><div><strong>VICTORY</strong><span>13 : 9</span></div><div class="grade">S</div></div>
+      <div class="stats">
+        <div><b>287</b><small>ACS</small></div><div><b>24/12/6</b><small>K/D/A</small></div>
+        <div><b>31%</b><small>HS</small></div><div><b>168</b><small>ADR</small></div>
+      </div>
+      <div class="rr">
+        <div class="mrow mono"><span>RANK RATING</span><span style="color:var(--accent-2)">RR +21</span></div>
+        <div class="bars"><i style="--h:48%;--i:0"></i><i class="neg" style="--h:34%;--i:1"></i><i style="--h:62%;--i:2"></i><i style="--h:40%;--i:3"></i><i class="neg" style="--h:28%;--i:4"></i><i style="--h:70%;--i:5"></i><i style="--h:56%;--i:6"></i><i class="now" style="--h:100%;--i:7"></i></div>
+      </div>
+      </div>
+      <div class="pane lolp" data-p="lol" hidden>
+      <div class="mrow mono"><span>SUMMONER'S RIFT</span><span>SAMPLE</span></div>
+      <div class="result"><div><strong>VICTORY</strong><span>31:24</span></div><div class="grade">A</div></div>
+      <div class="stats">
+        <div><b>9/2/11</b><small>K/D/A</small></div><div><b>212</b><small>CS</small></div>
+        <div><b>64%</b><small>KP</small></div><div><b>18k</b><small>GOLD</small></div>
+      </div>
+      <div class="lolrow"><div><b>BUILD</b><small>상대 기준 추천</small></div><div><b>PICK</b><small>챔피언 선택</small></div><div><b>REVIEW</b><small>종료 분석</small></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="stripw reveal" aria-label="Whip 한눈에 보기"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i>
+<div class="strip"><div class="cells">
+<div class="sc"><span class="ix">01</span><div class="n"><b class="v" data-to="0">0</b><small>원</small></div><span class="l">가격 · 광고 없음</span></div>
+<div class="sc"><span class="ix">02</span><div class="n"><b class="v" data-to="2">2</b></div><span class="l">지원 게임</span></div>
+<div class="sc mint"><span class="ix">03</span><div class="n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500l8 3v6.500c0 5-3.400 8.500-8 10-4.600-1.500-8-5-8-10V5.500zM8.500 12l2.500 2.500 4.500-5"/></svg><b class="v" data-to="0">0</b></div><span class="l">수집하는 개인정보</span></div>
+<div class="sc"><span class="ix">04</span><div class="n"><b class="v" data-to="2.1" data-dec="1">2.1</b><small>MB</small></div><span class="l">설치 파일 크기</span></div>
+</div></div></div>
+</div>
+
+<section id="features">
+<h2 class="reveal" data-k="// 01 · FEATURES">기능</h2>
+<h3 class="grp val reveal"><b>VALORANT</b><small>전적 · 인게임 · 자동화</small><i></i></h3>
+<div class="grid">
+  <div class="reveal" style="--d:0ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">01</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><h3>전적과 매치 분석</h3><p>랭크 게임 기록, RR 변화, ACS·ADR·헤드샷, 라운드 흐름과 오늘의 승패까지 한 화면에서 봐요.</p></div></div></div></div>
+  <div class="reveal" style="--d:60ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">02</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><h3>요원 선택 · 인게임 정보</h3><p>양 팀 티어, 최고 티어, 최근 5경기, 스킨을 요원 선택 중에도 게임 위 오버레이와 웹 화면에서 확인해요.</p></div></div></div></div>
+  <div class="reveal" style="--d:120ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">03</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><h3>인스타락</h3><p>요원을 골라 두면 선택이 시작될 때 대신 확정해요. 팀원이 먼저 고르면 즐겨찾기 순서로 다음 요원을 시도해요.</p></div></div></div></div>
+  <div class="reveal" style="--d:0ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">04</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 18H3zM12 10v5M12 18h.01"/></svg><h3>부계정 의심 표시</h3><p>레벨은 낮은데 전적이 수상하게 좋은 플레이어에게 경고와 근거를 보여줘요.</p></div></div></div></div>
+  <div class="reveal" style="--d:60ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">05</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.500 3-5.500 6-5.500s6 2 6 5.500M14 15c3 0 8 1 8 5"/></svg><h3>파티와 재대결 기록</h3><p>듀오·트리오로 같이 큐 돌리는 사람을 표시하고, 과거 매치에서 만난 상대를 몇 번 만났는지 알려줘요.</p></div></div></div></div>
+  <div class="reveal" style="--d:120ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">06</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><h3>로비 · 대기열 컨트롤</h3><p>Whip에서 파티를 확인하고 대기열을 고르고 큐를 시작하거나 취소해요.</p></div></div></div></div>
+  <div class="reveal" style="--d:0ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">07</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.3 4.5 3.3 4.8M17 6h3c0 3-1.3 4.5-3.3 4.8M12 14v4M8 20h8"/></svg><h3>경기 결과 카드</h3><p>경기가 끝나면 등급과 주요 기록을 바로 보여 줘요. 원하는 곳으로 옮길 수 있어요.</p></div></div></div></div>
+  <div class="reveal" style="--d:60ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">08</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.2 12H5.2zM8.5 8V6.5a3.5 3.5 0 0 1 7 0V8"/></svg><h3>상점과 스킨</h3><p>오늘의 상점, 번들, 야시장, 잔액을 확인하고 로드아웃 프리셋을 저장해요.</p></div></div></div></div>
+  <div class="reveal" style="--d:120ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">09</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><h3>지도 지역 이름<span class="tag">베타</span></h3><p>미니맵과 큰 지도 위에 지역 이름을 띄워요. 처음 한 번 위치를 맞춰야 해요.</p></div></div></div></div>
+</div>
+<h3 class="grp lol reveal"><b>LEAGUE OF LEGENDS</b><small>빌드 · 자동 밴픽 · 실시간</small><i></i></h3>
+<div class="grid">
+  <div class="reveal" style="--d:0ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">01</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M15 15l1 4 3-3-4-1M20 4L9 15M9 15l-1 4-3-3 4-1"/></svg><h3>챔피언 선택 · 매치업 빌드</h3><p>상대 챔피언 기준(또는 전체 상대 기준) 룬, 주문, 아이템, 스킬 빌드를 보여주고 클라이언트에 바로 적용해요.</p></div></div></div></div>
+  <div class="reveal" style="--d:60ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">02</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.500v6c0 4-3.500 6.500-9 8-5.500-1.500-9-4-9-8v-6zM8.500 12l2.500 2.500 4.500-5"/></svg><h3>자동 수락 · 밴 · 픽</h3><p>매치 수락, 밴, 픽을 라인별 프리셋(주 1명 + 대체 2명)대로 자동 실행해요. 라인 분류와 검색도 돼요.</p></div></div></div></div>
+  <div class="reveal" style="--d:120ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">03</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><h3>로비 · 대기열 컨트롤</h3><p>대기열과 1·2순위 라인을 고르고 큐를 시작하거나 취소해요. 파티 카드에 최근 10판 대표 챔피언이 나와요.</p></div></div></div></div>
+  <div class="reveal" style="--d:0ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">04</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><h3>실시간 게임 화면</h3><p>라인별 맞대결로 챔피언, 레벨, 티어, KDA, CS 차이와 팀 킬 비교를 보여줘요.</p></div></div></div></div>
+  <div class="reveal" style="--d:60ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">05</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.500 3-5.500 6-5.500s6 2 6 5.500M14 15c3 0 8 1 8 5"/></svg><h3>재대결 기록</h3><p>과거 게임에서 같은 팀이나 상대팀으로 만난 사람을 몇 번 만났는지 알려줘요.</p></div></div></div></div>
+  <div class="reveal" style="--d:120ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">06</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-7 8-7s8 2 8 7"/></svg><h3>프로필 · 게임 종료 분석</h3><p>내 랭크와 최근 전적(경쟁전)을 보고, 게임이 끝나면 분석을 확인해요.</p></div></div></div></div>
+</div>
+<h3 class="grp all reveal"><b>공통</b><small>두 게임 모두</small><i></i></h3>
+<div class="grid">
+  <div class="reveal" style="--d:0ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">01</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7zM10.5 18h3"/></svg><h3>휴대폰 연결</h3><p>같은 Wi-Fi의 휴대폰에서 연결 코드를 입력해 볼 수 있어요.</p></div></div></div></div>
+  <div class="reveal" style="--d:60ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">02</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4zM8 10.5h.01M12 10.5h.01M16 10.5h.01"/></svg><h3>채팅 애니메이션<span class="tag">베타 · 승인제</span></h3><p>채팅에 그림 애니메이션을 보내요. <a href="account.html" style="color:var(--accent)">Google 로그인 후 신청</a>해서 승인받으면 쓸 수 있어요.</p></div></div></div></div>
+  <div class="reveal" style="--d:120ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
+    <span class="num">03</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg><h3>자동 업데이트</h3><p>새 버전이 나오면 알림으로 알려 주거나, 설정에서 완전 자동으로 바꿀 수 있어요.</p></div></div></div></div>
+</div>
+</section>
+
+<section id="install">
+<h2 class="reveal" data-k="// 02 · INSTALL">설치 방법</h2>
+<ol class="steps">
+  <li class="reveal"><div class="step"><b>설치 파일 실행</b><small>받은 <code>Whip-Setup.exe</code>를 실행하세요. "Windows의 PC 보호" 경고가 뜨면 <b>추가 정보 → 실행</b>을 누르세요(서명이 없는 프로그램이라 뜨는 경고예요).</small></div></li>
+  <li class="reveal" style="--d:60ms"><div class="step"><b>설치</b><small>설치할 위치를 고르고 <b>다음</b>을 눌러요. "바탕화면에 바로가기 만들기"를 체크하면 <code>W</code> 아이콘이 생겨요.</small></div></li>
+  <li class="reveal" style="--d:120ms"><div class="step"><b>실행</b><small>바탕화면의 <code>Whip</code> 아이콘을 누르면 브라우저에 화면이 열려요. 처음 실행할 때 필요한 구성 요소가 없으면 설치할지 물어봐요.</small></div></li>
+  <li class="reveal" style="--d:180ms"><div class="step opt"><b>(선택) 자동 실행 설치</b><small>설치 폴더의 <code>app\install.bat</code>을 실행하면 로그인할 때 관리자 권한으로 자동 시작돼요. 오버레이 키가 안 먹을 때 필요해요.</small></div></li>
+</ol>
+<div class="note reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.500"/></svg><p>오버레이는 게임 화면 모드가 '테두리 없는 창' 또는 '창 모드'일 때만 보여요.</p></div>
+</section>
+
+<section id="safety">
+<div class="warn reveal">
+  <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 17.500v.500"/></svg>쓰기 전에 꼭 읽어 주세요</h2>
+  <p>Whip은 Riot Games와 관계없는 <b>비공식 프로그램</b>이에요. 인스타락, 자동 밴·픽, 자동 수락, 상대 정보 표시, 채팅 애니메이션은 <b>Riot 약관상 제재(계정 정지 포함) 대상이 될 수 있어요.</b> 사용에 따른 책임은 사용자에게 있어요. 자동화 기능은 기본으로 모두 꺼져 있어요.</p>
+</div>
+</section>
+
+<section>
+<h2 class="reveal" data-k="// 03 · PRIVACY">내 정보는 어디로 가나요</h2>
+<div class="info">
+  <div class="reveal"><div class="step" style="height:100%"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM9 20h6M12 16v4"/></svg><h3>내 PC에 저장</h3><p>설정과 기록은 <code>%LOCALAPPDATA%\Whip</code>에 저장돼요. 앱이 만든 사람에게 게임 정보를 보내는 기능은 없어요. 채팅 모션을 신청하면 Google 계정의 이메일·이름과 남긴 말을 저장하고, <a href="account.html" style="color:var(--accent)">계정 페이지</a>에서 삭제할 수 있어요.</p></div></div>
+  <div class="reveal" style="--d:60ms"><div class="step" style="height:100%"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><h3>외부 연결</h3><p>게임 정보를 위해 Riot, valorant-api.com, Community Dragon, Data Dragon, OP.GG에 연결해요. 번역을 켜면 채팅 내용이 Google 번역으로, 채팅 애니메이션을 연결하면 whipgg.com과 Let's Encrypt에 연결해요.</p></div></div>
+</div>
+</section>
+
+<section style="padding-bottom:0"><div class="cta reveal"><h2 data-k="// GET WHIP">지금 바로 시작하세요</h2><p>Windows 10 · 11 · 무료 · 내 PC에서 실행돼요.</p><div class="cta-row" style="justify-content:center"><a class="btn" href="Whip-Setup.exe" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M6.5 10l5.500 5.500L17.500 10M4 20h16"/></svg>Windows용 다운로드</a><a class="btn2" href="account.html">계정 · 로그인</a></div></div></section>
+
+<footer><div><div class="brand"><img src="whip.png" alt="">© 2026 Whip</div><div class="flinks" style="margin-top:10px"><a href="#features">기능</a><a href="#install">설치</a><a href="account.html">계정</a><a href="privacy.html">개인정보처리방침</a></div></div><p>Whip isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, VALORANT, League of Legends are trademarks or registered trademarks of Riot Games, Inc.<br><a href="privacy.html">개인정보처리방침</a></p></footer>
+</div>
+<script>
+(function(){
+  var h=document.querySelector("header"),pg=document.getElementById("prog"),tk=0;
+  function onScroll(){h.classList.toggle("scrolled",window.scrollY>8);if(!tk){tk=1;requestAnimationFrame(function(){var m=document.documentElement.scrollHeight-innerHeight;pg.style.transform="scaleX("+(m>0?scrollY/m:0)+")";tk=0})}}
+  var shotEl=document.querySelector(".shot");
+  document.querySelectorAll(".tabs button").forEach(function(b){b.addEventListener("click",function(){var m=b.dataset.m;shotEl.dataset.mode=m;document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-selected",x===b)});document.querySelectorAll(".pane").forEach(function(p){p.hidden=p.dataset.p!==m})})});
+  addEventListener("scroll",onScroll,{passive:true});onScroll();
+
+  var vs=document.querySelectorAll(".sc .v"),rm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if("IntersectionObserver" in window&&!rm){
+    vs.forEach(function(v){v.style.opacity=0;v.style.transition="opacity .5s";if(+v.dataset.to)v.textContent="0"});
+    var so=new IntersectionObserver(function(l){l.forEach(function(x){if(!x.isIntersecting)return;so.disconnect();
+      vs.forEach(function(v){var to=+v.dataset.to,d=+(v.dataset.dec||0);v.style.opacity=1;if(!to)return;
+        var t0=performance.now();(function f(t){var p=Math.min(1,(t-t0)/800),e=1-Math.pow(1-p,3);v.textContent=(to*e).toFixed(d);if(p<1)requestAnimationFrame(f)})(t0)})
+    })},{threshold:.4});
+    so.observe(document.querySelector(".strip"));
+  }
+  var els=document.querySelectorAll(".reveal");
+  if(!("IntersectionObserver" in window)){els.forEach(function(e){e.classList.add("on")});return}
+  var io=new IntersectionObserver(function(list){list.forEach(function(x){if(x.isIntersecting){x.target.classList.add("on");io.unobserve(x.target)}})},{threshold:.12});
+  els.forEach(function(e){io.observe(e)});
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches||!matchMedia("(pointer: fine)").matches)return;
+  var hero=document.querySelector(".hero"),shot=document.querySelector(".shot");
+  hero.addEventListener("pointermove",function(e){
+    var r=shot.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/innerWidth,y=(e.clientY-r.top-r.height/2)/innerHeight;
+    shot.style.transform="rotateY("+(-8+x*6).toFixed(2)+"deg) rotateX("+(-y*5).toFixed(2)+"deg)";
+  });
+  hero.addEventListener("pointerleave",function(){shot.style.transform=""});
+})();
+</script>
+</body>
+</html>

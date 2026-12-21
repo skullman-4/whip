@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whip</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="top-wrap"><header class="top island">
+  <div class="brand"><span class="mark">W</span>Whip<span class="brand-sub">League</span></div>
+  <nav id="tabs">
+    <button data-tab="live" data-mode="val" class="on"><i><svg class="ic ic-target" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></i>Match</button>
+    <button data-tab="history" data-mode="val"><i><svg class="ic ic-stats" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/></svg></i>Stats</button>
+    <button data-tab="store" data-mode="val"><i><svg class="ic ic-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.2 12H5.2zM8.5 8V6.5a3.5 3.5 0 0 1 7 0V8"/></svg></i>Shop</button>
+    <button data-tab="skins" data-mode="val"><i><svg class="ic ic-spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/></svg></i>Skins</button>
+    <button data-tab="lol" data-mode="lol"><i><svg class="ic ic-diamond" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9z"/></svg></i>게임</button>
+    <button data-tab="lolauto" data-mode="lol"><i><svg class="ic ic-flag" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h13l-3 4.500 3 4.500H5"/></svg></i>프리셋</button>
+    <button data-tab="lolprofile" data-mode="lol"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.500-7 8-7s8 2 8 7"/></svg></i>프로필</button>
+  </nav>
+  <div class="top-right">
+    <button id="modeBtn" class="pill mode-btn hidden" onclick="setMode(mode === 'lol' ? 'val' : 'lol', true)"><svg class="ic ic-diamond" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9z"/></svg> League</button>
+    <button id="record" class="pill record hidden" title="이번 세션: 승–패와 RR. 클릭하면 매치를 볼 수 있어요." onclick="toggleSession(event)"><span class="wl"></span><span class="rr"></span></button>
+    <button id="soundBtn" class="round" title="사운드" onclick="toggleSound()"><svg class="ic ic-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg></button>
+    <button class="round" title="Riot 클라이언트 연결" onclick="riotConnect()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg></button>
+    <button class="round gear" title="설정" onclick="openSettings()"><svg class="ic ic-gear" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.100 2.100M19.100 4.900L17 7M7 17l-2.100 2.100"/><circle cx="12" cy="12" r="7"/></svg></button>
+  </div>
+</header></div>
+
+<main>
+  <section id="tab-live" class="tab on"></section>
+  <section id="tab-history" class="tab"></section>
+  <section id="tab-store" class="tab"></section>
+  <section id="tab-skins" class="tab"></section>
+  <section id="tab-lol" class="tab"></section>
+  <section id="tab-lolauto" class="tab"></section>
+  <section id="tab-lolprofile" class="tab"></section>
+</main>
+
+<div id="modal" class="modal hidden"><div class="modal-box"><button class="x" data-close><svg class="ic ic-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="modal-body"></div></div></div>
+<div id="toast" class="toast hidden"></div>
+<div id="session" class="session hidden"></div>
+<button id="lastBtn" class="last-btn" onclick="openLastMatch()"><svg class="ic ic-bars" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h4v12H5zM15 6h4v12h-4z"/></svg> 지난 매치 분석</button>
+<script src="/app.js"></script>
+</body>
+</html>

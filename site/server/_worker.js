@@ -1,0 +1,207 @@
+// whipgg.com backend (Cloudflare Pages "advanced mode"): Google sign-in, access requests, admin approval,
+// and the DNS step of Let's Encrypt for approved users. Everything else is the static site.
+// Bindings: DB (D1). Variables: GOOGLE_CLIENT_ID, ADMIN_EMAIL, CF_ZONE_ID, BASE_DOMAIN. Secret: CF_TOKEN.
+
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
+const fail = (msg, status = 400) => json({ error: msg }, status);
+const now = () => Math.floor(Date.now() / 1000);
+const enc = new TextEncoder();
+
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+const sha256hex = async s => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)))].map(b => b.toString(16).padStart(2, "0")).join("");
+const randomToken = (n = 32) => b64u(crypto.getRandomValues(new Uint8Array(n)));
+function randomFrom(alphabet, n) {
+  const bytes = crypto.getRandomValues(new Uint8Array(n));
+  return [...bytes].map(b => alphabet[b % alphabet.length]).join("");
+}
+
+// ---------------------------------------------------------------- Google ID token
+let jwksCache = { at: 0, keys: [] };
+async function googleUser(credential, clientId) {
+  const parts = String(credential || "").split(".");
+  if (parts.length !== 3) return null;
+  const dec = p => JSON.parse(new TextDecoder().decode(unb64u(p)));
+  let head, body;
+  try { head = dec(parts[0]); body = dec(parts[1]); } catch { return null; }
+  if (head.alg !== "RS256") return null;
+  if (now() - jwksCache.at > 3600 || !jwksCache.keys.some(k => k.kid === head.kid)) {
+    const r = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+    jwksCache = { at: now(), keys: (await r.json()).keys || [] };
+  }
+  const jwk = jwksCache.keys.find(k => k.kid === head.kid);
+  if (!jwk) return null;
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, unb64u(parts[2]), enc.encode(parts[0] + "." + parts[1]));
+  if (!ok || body.aud !== clientId || !["accounts.google.com", "https://accounts.google.com"].includes(body.iss)) return null;
+  if (body.exp < now() || body.email_verified !== true) return null;
+  return { sub: body.sub, email: body.email, name: String(body.name || "").slice(0, 80) };
+}
+
+// ---------------------------------------------------------------- helpers
+const one = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).first();
+const run = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).run();
+const many = async (env, sql, ...args) => (await env.DB.prepare(sql).bind(...args).all()).results;
+const isAdmin = (env, u) => !!u && !!env.ADMIN_EMAIL && u.email.toLowerCase() === env.ADMIN_EMAIL.toLowerCase();
+const cookieValue = req => (/(?:^|;\s*)whip=([A-Za-z0-9_-]+)/.exec(req.headers.get("cookie") || "") || [])[1];
+const cookie = (value, maxAge) => `whip=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+
+async function sessionUser(env, req) {
+  const t = cookieValue(req);
+  if (!t) return null;
+  return one(env, "SELECT u.* FROM sessions s JOIN users u ON u.sub = s.sub WHERE s.token_hash = ? AND s.expires > ?", await sha256hex(t), now());
+}
+
+async function deviceUser(env, req) {
+  const m = /^Bearer ([A-Za-z0-9_-]{30,80})$/.exec(req.headers.get("authorization") || "");
+  if (!m) return null;
+  return one(env, "SELECT u.* FROM devices d JOIN users u ON u.sub = d.sub WHERE d.key_hash = ?", await sha256hex(m[1]));
+}
+
+const publicUser = (env, u) => ({ email: u.email, name: u.name, status: u.status, admin: isAdmin(env, u) });
+
+async function cloudflare(env, method, path, body) {
+  const r = await fetch(`https://api.cloudflare.com/client/v4/zones/${env.CF_ZONE_ID}${path}`, {
+    method, headers: { Authorization: "Bearer " + String(env.CF_TOKEN || "").trim(), "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const d = await r.json();
+  if (!d.success) {
+    // Cloudflare's own reason (no secrets in it), so a bad token or zone can be told apart
+    const why = (d.errors || []).map(e => `${e.code} ${e.message}`).join(", ").slice(0, 200) || "unknown";
+    throw Object.assign(new Error("Cloudflare " + r.status + ": " + why), { dns: true });
+  }
+  return d.result;
+}
+
+const acmeName = (env, u) => `_acme-challenge.${u.slug}.u.${env.BASE_DOMAIN}`;
+async function clearTxt(env, u) {
+  for (const rec of await cloudflare(env, "GET", `/dns_records?type=TXT&name=${acmeName(env, u)}`)) await cloudflare(env, "DELETE", "/dns_records/" + rec.id);
+}
+
+// ---------------------------------------------------------------- routes used by the Whip app (no cookies)
+async function appRoutes(path, req, env, body) {
+  if (path === "/api/app/link/start") {
+    if (!/^[0-9a-f]{64}$/.test(body.secretHash || "")) return fail("bad request");
+    await run(env, "DELETE FROM links WHERE expires < ?", now());
+    if ((await one(env, "SELECT COUNT(*) AS n FROM links")).n >= 300) return fail("잠시 후 다시 시도해 주세요", 429);
+    const code = randomFrom("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 8);
+    await run(env, "INSERT INTO links (code, secret_hash, sub, expires) VALUES (?, ?, NULL, ?)", code, body.secretHash, now() + 600);
+    return json({ code });
+  }
+  if (path === "/api/app/link/poll") {
+    const link = await one(env, "SELECT * FROM links WHERE code = ? AND expires > ?", String(body.code || ""), now());
+    if (!link || link.secret_hash !== await sha256hex(String(body.secret || ""))) return fail("만료된 연결이에요", 404);
+    if (!link.sub) return json({ waiting: true });
+    const user = await one(env, "SELECT * FROM users WHERE sub = ?", link.sub);
+    if (!user || user.status !== "approved") return fail("승인된 계정이 아니에요", 403);
+    const key = randomToken();
+    await run(env, "DELETE FROM links WHERE code = ?", link.code);
+    await run(env, "DELETE FROM devices WHERE sub = ?", user.sub);          // one PC per account
+    await run(env, "INSERT INTO devices (key_hash, sub, created) VALUES (?, ?, ?)", await sha256hex(key), user.sub, now());
+    return json({ key, host: `${user.slug}.u.${env.BASE_DOMAIN}` });
+  }
+  const user = await deviceUser(env, req);
+  if (!user) return fail("Whip 계정 연결이 만료됐어요. 다시 연결해 주세요", 401);
+  if (user.status !== "approved") return fail("채팅 모션 사용 승인이 없어요", 403);
+  if (path === "/api/app/dns") {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(body.value || "")) return fail("bad request");
+    const used = await one(env, "SELECT COUNT(*) AS n FROM dns_log WHERE sub = ? AND at > ?", user.sub, now() - 86400);
+    if (used.n >= 5) return fail("오늘은 더 발급할 수 없어요. 내일 다시 시도해 주세요", 429);
+    await clearTxt(env, user);
+    await cloudflare(env, "POST", "/dns_records", { type: "TXT", name: acmeName(env, user), content: body.value, ttl: 60 });
+    await run(env, "INSERT INTO dns_log (sub, at) VALUES (?, ?)", user.sub, now());     // failed tries don't count
+    return json({ ok: true });
+  }
+  if (path === "/api/app/dns/clear") { await clearTxt(env, user); return json({ ok: true }); }
+  return fail("not found", 404);
+}
+
+// ---------------------------------------------------------------- routes used by the website (cookie)
+async function webRoutes(path, req, env, body, url) {
+  if (path === "/api/config") return json({ clientId: env.GOOGLE_CLIENT_ID || "" });
+  if (req.method === "POST" && req.headers.get("origin") !== url.origin) return fail("bad origin", 403);
+
+  if (path === "/api/login" && req.method === "POST") {
+    const g = await googleUser(body.credential, env.GOOGLE_CLIENT_ID);
+    if (!g) return fail("Google 로그인을 확인하지 못했어요", 401);
+    await run(env, "INSERT INTO users (sub, email, name, status, slug, created) VALUES (?, ?, ?, 'none', ?, ?) " +
+      "ON CONFLICT(sub) DO UPDATE SET email = excluded.email, name = excluded.name",
+      g.sub, g.email, g.name, randomFrom("abcdefghijklmnopqrstuvwxyz0123456789", 10), now());
+    const token = randomToken();
+    await run(env, "DELETE FROM sessions WHERE expires < ?", now());
+    await run(env, "INSERT INTO sessions (token_hash, sub, expires) VALUES (?, ?, ?)", await sha256hex(token), g.sub, now() + 30 * 86400);
+    const u = await one(env, "SELECT * FROM users WHERE sub = ?", g.sub);
+    return json(publicUser(env, u), 200, { "Set-Cookie": cookie(token, 30 * 86400) });
+  }
+
+  const me = await sessionUser(env, req);
+  if (path === "/api/me") return json(me ? publicUser(env, me) : null);
+  if (!me) return fail("로그인이 필요해요", 401);
+  if (req.method !== "POST" && !path.startsWith("/api/admin/")) return fail("not found", 404);
+
+  if (path === "/api/logout") {
+    await run(env, "DELETE FROM sessions WHERE token_hash = ?", await sha256hex(cookieValue(req)));
+    return json({ ok: true }, 200, { "Set-Cookie": cookie("", 0) });
+  }
+  if (path === "/api/request") {
+    if (!["none", "rejected"].includes(me.status)) return fail("이미 신청했거나 처리된 계정이에요", 409);
+    await run(env, "UPDATE users SET status = 'pending', note = ?, requested = ? WHERE sub = ?", String(body.note || "").slice(0, 300), now(), me.sub);
+    return json({ ok: true });
+  }
+  if (path === "/api/delete") {
+    await run(env, "DELETE FROM devices WHERE sub = ?", me.sub);
+    await run(env, "DELETE FROM sessions WHERE sub = ?", me.sub);
+    await run(env, "DELETE FROM dns_log WHERE sub = ?", me.sub);
+    await run(env, "DELETE FROM users WHERE sub = ?", me.sub);
+    return json({ ok: true }, 200, { "Set-Cookie": cookie("", 0) });
+  }
+  if (path === "/api/link/confirm") {
+    if (me.status !== "approved") return fail("아직 승인되지 않았어요", 403);
+    const link = await one(env, "SELECT * FROM links WHERE code = ? AND expires > ? AND sub IS NULL", String(body.code || ""), now());
+    if (!link) return fail("만료됐거나 없는 연결 코드예요. Whip에서 다시 눌러 주세요", 404);
+    await run(env, "UPDATE links SET sub = ? WHERE code = ?", me.sub, link.code);
+    return json({ ok: true });
+  }
+
+  if (!isAdmin(env, me)) return fail("관리자만 볼 수 있어요", 403);
+  if (path === "/api/admin/check") {
+    const token = String(env.CF_TOKEN || "");
+    const info = { tokenSet: !!token.trim(), tokenLength: token.trim().length, ok: false, error: "" };
+    try { await cloudflare(env, "GET", "/dns_records?type=TXT&per_page=1"); info.ok = true; } catch (e) { info.error = e.message; }
+    return json(info);
+  }
+  if (path === "/api/admin/users") {
+    return json(await many(env, "SELECT sub, email, name, status, note, requested FROM users WHERE status != 'none' " +
+      "ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, requested DESC LIMIT 500"));
+  }
+  if (path === "/api/admin/decide" && req.method === "POST") {
+    if (!["approved", "rejected"].includes(body.status)) return fail("bad request");
+    await run(env, "UPDATE users SET status = ?, decided = ? WHERE sub = ?", body.status, now(), String(body.sub || ""));
+    if (body.status !== "approved") await run(env, "DELETE FROM devices WHERE sub = ?", String(body.sub || ""));
+    return json({ ok: true });
+  }
+  return fail("not found", 404);
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    let body = {};
+    if (req.method === "POST") {
+      if (+(req.headers.get("content-length") || 0) > 8000) return fail("too large", 413);
+      if (!(req.headers.get("content-type") || "").includes("application/json")) return fail("json only", 415);
+      try { body = await req.json() || {}; } catch { return fail("bad json"); }
+    }
+    try {
+      if (url.pathname.startsWith("/api/app/")) return req.method === "POST" ? await appRoutes(url.pathname, req, env, body) : fail("not found", 404);
+      return await webRoutes(url.pathname, req, env, body, url);
+    } catch (e) {
+      console.log("error", url.pathname, e.message);
+      if (e.dns) return fail("서버의 DNS 설정 오류예요. 개발자에게 알려 주세요 (" + e.message + ")", 424);
+      return fail("서버 오류가 났어요. 잠시 후 다시 시도해 주세요", 500);
+    }
+  },
+};
