@@ -67,6 +67,11 @@ textarea{width:100%;min-height:80px;margin:10px 0;background:#08090d;color:var(-
     <div id="users"></div>
   </section>
 
+  <section class="card" id="inbox" hidden>
+    <h2>문의함</h2>
+    <div id="msgs"></div>
+  </section>
+
   <section class="card">
     <h2>쓰기 전에</h2>
     <ul>
@@ -95,6 +100,7 @@ function show(me) {
   $("login").hidden = !!me;
   $("me").hidden = !me;
   $("admin").hidden = !(me && me.admin);
+  $("inbox").hidden = !(me && me.admin);
   if (!me) return;
   $("hello").textContent = (me.name || "사용자") + " 님";
   $("email").textContent = me.email;
@@ -104,7 +110,7 @@ function show(me) {
   $("linkbox").hidden = !(me.status === "approved" && linkCode);
   $("howto").hidden = !(me.status === "approved" && !linkCode);
   $("code").textContent = linkCode;
-  if (me.admin) { loadUsers(); checkServer(); }
+  if (me.admin) { loadUsers(); checkServer(); loadMessages(); }
 }
 
 async function checkServer() {
@@ -134,6 +140,24 @@ async function loadUsers() {
     box.append(row);
     return box;
   }) : [el("p", "아직 신청이 없어요.")]));
+}
+
+async function loadMessages() {
+  const list = await api("/api/admin/messages");
+  $("msgs").replaceChildren(...(list.length ? list.map(m => {
+    const box = el("div", undefined, "user");
+    const head = el("p");
+    head.append(el("b", m.name || "(이름 없음)"), " · " + (m.email || "-") + (m.contact ? " · " + m.contact : "") + " · " + new Date(m.created * 1000).toLocaleString("ko-KR"), m.done ? " · 처리됨" : "");
+    box.append(head, el("p", m.message));
+    const row = el("div", undefined, "row");
+    const done = el("button", m.done ? "다시 열기" : "처리함");
+    done.onclick = guard(async () => { await api("/api/admin/message", { id: m.id, done: !m.done }); await loadMessages(); });
+    const del = el("button", "삭제");
+    del.onclick = guard(async () => { await api("/api/admin/message", { id: m.id, remove: true }); await loadMessages(); });
+    row.append(done, del);
+    box.append(row);
+    return box;
+  }) : [el("p", "아직 문의가 없어요.")]));
 }
 
 $("send").onclick = guard(async () => { await api("/api/request", { note: $("note").value }); show(await api("/api/me")); say("신청했어요. 승인되면 이 화면에서 확인할 수 있어요."); });

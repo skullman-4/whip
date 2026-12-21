@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import time
 
 import encounters
+import playstyle
 
 from common import HttpError, TTLCache, b64json, basic_auth, http, log, pid_alive
 
@@ -462,6 +463,12 @@ class Valorant:
                                    "hsp": rc.get("hsp", rc["hs"]), "adr": rc.get("adr"), "acs": rc.get("acs")}
                 else:
                     self._bg(("recent", p["puuid"], q), self.recent, p["puuid"], 5, q)
+                    continue                      # play style waits for the recent form so both share the match downloads
+                st = self.cache.get(("style", p["puuid"], q), 600)
+                if st:
+                    p["style"] = st
+                else:
+                    self._bg(("style", p["puuid"], q), playstyle.analyse, self, p["puuid"], q)
             # rematch memory: how often I met these players in earlier matches
             met = encounters.stats("val", ids, self.puuid, out.get("matchId"))
             for p in out["players"]:

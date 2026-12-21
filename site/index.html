@@ -478,6 +478,73 @@ h1{font-size:clamp(52px,5.4vw,84px)}
   hero.addEventListener("pointerleave",function(){shot.style.transform=""});
 })();
 </script>
+
+<style>
+#ct-btn{position:fixed;right:22px;bottom:22px;z-index:60;width:54px;height:54px;border-radius:50%;border:1px solid #ff6b78;background:linear-gradient(145deg,#ff5a67,#c8323f);color:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:0 10px 30px -6px rgba(255,70,85,.55),0 2px 0 rgba(255,255,255,.18) inset;transition:transform .18s}
+#ct-btn:hover{transform:translateY(-3px)}#ct-btn svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round}
+#ct-panel{position:fixed;right:22px;bottom:90px;z-index:60;width:min(370px,calc(100vw - 28px));max-height:calc(100vh - 120px);overflow:auto;border:1px solid #2a2e38;background:#0f1218;box-shadow:0 24px 60px rgba(0,0,0,.6);padding:18px 18px 16px;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);display:none}
+#ct-panel.open{display:block;animation:ctin .18s ease-out}@keyframes ctin{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){#ct-panel.open{animation:none}}
+#ct-panel h3{margin:0 0 4px;font-size:18px}#ct-panel p.ct-sub{margin:0 0 12px;color:#9aa0b0;font-size:13px;line-height:1.5}
+#ct-x{position:absolute;right:12px;top:10px;background:none;border:0;color:#9aa0b0;font-size:22px;cursor:pointer;line-height:1}
+#ct-panel label{display:block;margin-bottom:10px;font-size:12px;color:#9aa0b0}
+#ct-panel label span{display:block;margin-bottom:4px;font-weight:600}
+#ct-panel input,#ct-panel textarea{width:100%;box-sizing:border-box;background:#0a0c10;border:1px solid #2a2e38;color:#ecedf4;padding:9px 10px;font:inherit;font-size:14px;outline:none}
+#ct-panel input:focus,#ct-panel textarea:focus{border-color:#ff4655}
+#ct-panel textarea{height:110px;resize:vertical}
+#ct-panel .ct-hp{position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden}
+#ct-send{width:100%;padding:11px;border:0;background:#ff4655;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+#ct-send:disabled{opacity:.6;cursor:default}
+#ct-msg{margin:10px 0 0;font-size:13px;min-height:18px}#ct-msg.ok{color:#5fe08f}#ct-msg.err{color:#ff7a88}
+#ct-dc{display:flex;align-items:center;gap:12px;margin-top:14px;padding:11px 13px;border:1px solid #3a3f78;background:linear-gradient(135deg,#1b1e3a,#13162b);color:#ecedf4;text-decoration:none;transition:border-color .15s,transform .15s}
+#ct-dc:hover{border-color:#5865f2;transform:translateY(-1px)}
+#ct-dc .ic{width:38px;height:38px;border-radius:10px;background:#5865f2;display:grid;place-items:center;flex:none}
+#ct-dc .ic svg{width:22px;height:22px;fill:#fff}
+#ct-dc b{display:block;font-size:14px}#ct-dc small{color:#9aa0b0;font-size:12px}
+#ct-dc .go{margin-left:auto;color:#8c96ff;font-size:16px}
+</style>
+<button id="ct-btn" type="button" aria-label="문의하기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg></button>
+<form id="ct-panel" aria-label="문의하기" autocomplete="off">
+  <button id="ct-x" type="button" aria-label="닫기">×</button>
+  <h3>문의하기</h3>
+  <p class="ct-sub">질문, 문제 신고, 의견을 남겨 주세요. 답장이 필요하면 이메일이나 연락 방법을 적어 주세요.</p>
+  <label><span>이름 (선택)</span><input id="ct-name" maxlength="60"></label>
+  <label><span>이메일 (선택)</span><input id="ct-email" type="email" maxlength="120"></label>
+  <label><span>다른 연락 방법 (선택)</span><input id="ct-contact" maxlength="120" placeholder="예: Discord 아이디"></label>
+  <label><span>메시지</span><textarea id="ct-text" maxlength="1500" required></textarea></label>
+  <div class="ct-hp" aria-hidden="true"><input id="ct-web" tabindex="-1" autocomplete="off"></div>
+  <button id="ct-send" type="submit">보내기</button>
+  <p id="ct-msg" role="status"></p>
+  <a id="ct-dc" href="https://discord.gg/9qSwYX8Tw" target="_blank" rel="noopener">
+    <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.5a18.3 18.3 0 0 0-6.4 0L8.6 3a19.8 19.8 0 0 0-4.9 1.4C.6 9 -.3 13.5.1 18a19.9 19.9 0 0 0 6 3l1.3-2.1c-.7-.3-1.4-.6-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4c-.6.4-1.300.7-2 1l1.300 2.100a19.900 19.900 0 0 0 6-3c.5-5.200-.8-9.700-3.600-13.600zM8.500 15.300c-1.200 0-2.100-1.100-2.100-2.400s.9-2.400 2.100-2.400 2.200 1.100 2.100 2.400c0 1.300-.9 2.400-2.100 2.400zm7 0c-1.200 0-2.100-1.100-2.100-2.400s.9-2.400 2.100-2.400 2.200 1.100 2.100 2.400c0 1.300-.9 2.400-2.100 2.400z"/></svg></span>
+    <span><b>Discord 서버</b><small>커뮤니티 참여하기</small></span><span class="go">↗</span></a>
+</form>
+<script>
+(function(){
+  var btn=document.getElementById("ct-btn"),p=document.getElementById("ct-panel"),msg=document.getElementById("ct-msg"),send=document.getElementById("ct-send");
+  var M={ko:{sending:"보내는 중…",ok:"보냈어요. 감사합니다!",fail:"보내지 못했어요. 잠시 뒤에 다시 해 주세요.",empty:"메시지를 적어 주세요.",btn:"보내기"},
+    en:{sending:"Sending…",ok:"Sent. Thank you!",fail:"Could not send. Please try again later.",empty:"Please write a message.",btn:"Send"},
+    zh:{sending:"发送中…",ok:"已发送，谢谢！",fail:"发送失败，请稍后再试。",empty:"请填写消息。",btn:"发送"},
+    ja:{sending:"送信中…",ok:"送信しました。ありがとうございます！",fail:"送信できませんでした。後でもう一度お試しください。",empty:"メッセージを入力してください。",btn:"送信"},
+    fr:{sending:"Envoi…",ok:"Envoyé. Merci !",fail:"Échec de l'envoi. Réessayez plus tard.",empty:"Veuillez écrire un message.",btn:"Envoyer"}};
+  function t(k){var l=document.documentElement.lang;return (M[l]||M.ko)[k]}
+  function open(on){p.classList.toggle("open",on);if(on){msg.textContent="";setTimeout(function(){document.getElementById("ct-text").focus()},50)}}
+  btn.onclick=function(){open(!p.classList.contains("open"))};
+  document.getElementById("ct-x").onclick=function(){open(false)};
+  document.addEventListener("keydown",function(e){if(e.key==="Escape")open(false)});
+  p.onsubmit=function(e){
+    e.preventDefault();
+    var text=document.getElementById("ct-text").value.trim();
+    if(text.length<2){msg.className="err";msg.textContent=t("empty");return}
+    send.disabled=true;msg.className="";msg.textContent=t("sending");
+    fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("ct-name").value,email:document.getElementById("ct-email").value,contact:document.getElementById("ct-contact").value,message:text,website:document.getElementById("ct-web").value})})
+      .then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok||j.error)throw new Error(j.error||"")})})
+      .then(function(){msg.className="ok";msg.textContent=t("ok");document.getElementById("ct-text").value=""})
+      .catch(function(err){msg.className="err";msg.textContent=(document.documentElement.lang==="ko"&&err.message)?err.message:t("fail")})
+      .then(function(){send.disabled=false});
+  };
+})();
+</script>
 <script src="i18n.js"></script>
 <script type="application/json" id="ui-edits-data">{"css":{"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > a:nth-child(2) > div:nth-child(1) > b:nth-child(1)":{"translate":"-4px -5px","font-size":"43px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(3) > div:nth-child(2)":{"translate":"-4px 0px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2)":{"translate":"-2px 0px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(4) > div:nth-child(2)":{"translate":"-2px 0px"}},"text":{}}</script>
 <script>

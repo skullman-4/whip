@@ -118,10 +118,37 @@ async function appRoutes(path, req, env, body) {
   return fail("not found", 404);
 }
 
+// ---------------------------------------------------------------- contact messages (public form on the landing page)
+let messagesReady = false;
+async function ensureMessages(env) {
+  if (messagesReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, contact TEXT, " +
+    "message TEXT NOT NULL, created INTEGER NOT NULL, ip_hash TEXT, done INTEGER NOT NULL DEFAULT 0)");
+  messagesReady = true;
+}
+async function contact(env, req, body) {
+  if (body.website) return json({ ok: true });                       // honeypot field: bots fill it in
+  const message = String(body.message || "").trim().slice(0, 1500);
+  const name = String(body.name || "").trim().slice(0, 60);
+  const email = String(body.email || "").trim().slice(0, 120);
+  const how = String(body.contact || "").trim().slice(0, 120);
+  if (message.length < 2) return fail("메시지를 적어 주세요");
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("이메일 형식을 확인해 주세요");
+  await ensureMessages(env);
+  const ip = await sha256hex((req.headers.get("cf-connecting-ip") || "?") + "|whipgg-contact");
+  const recent = await one(env, "SELECT COUNT(*) AS n FROM messages WHERE ip_hash = ? AND created > ?", ip, now() - 3600);
+  if (recent && recent.n >= 5) return fail("잠시 뒤에 다시 보내 주세요", 429);
+  const total = await one(env, "SELECT COUNT(*) AS n FROM messages WHERE created > ?", now() - 86400);
+  if (total && total.n >= 300) return fail("지금은 문의를 받을 수 없어요. 나중에 다시 시도해 주세요", 429);
+  await run(env, "INSERT INTO messages (name, email, contact, message, created, ip_hash) VALUES (?, ?, ?, ?, ?, ?)", name, email, how, message, now(), ip);
+  return json({ ok: true });
+}
+
 // ---------------------------------------------------------------- routes used by the website (cookie)
 async function webRoutes(path, req, env, body, url) {
   if (path === "/api/config") return json({ clientId: env.GOOGLE_CLIENT_ID || "" });
   if (req.method === "POST" && req.headers.get("origin") !== url.origin) return fail("bad origin", 403);
+  if (path === "/api/contact" && req.method === "POST") return contact(env, req, body);
 
   if (path === "/api/login" && req.method === "POST") {
     const g = await googleUser(body.credential, env.GOOGLE_CLIENT_ID);
@@ -175,6 +202,16 @@ async function webRoutes(path, req, env, body, url) {
   if (path === "/api/admin/users") {
     return json(await many(env, "SELECT sub, email, name, status, note, requested FROM users WHERE status != 'none' " +
       "ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, requested DESC LIMIT 500"));
+  }
+  if (path === "/api/admin/messages") {
+    await ensureMessages(env);
+    return json(await many(env, "SELECT id, name, email, contact, message, created, done FROM messages ORDER BY done, id DESC LIMIT 200"));
+  }
+  if (path === "/api/admin/message" && req.method === "POST") {
+    await ensureMessages(env);
+    if (body.remove) await run(env, "DELETE FROM messages WHERE id = ?", +body.id || 0);
+    else await run(env, "UPDATE messages SET done = ? WHERE id = ?", body.done ? 1 : 0, +body.id || 0);
+    return json({ ok: true });
   }
   if (path === "/api/admin/decide" && req.method === "POST") {
     if (!["approved", "rejected"].includes(body.status)) return fail("bad request");

@@ -62,6 +62,7 @@ import chat
 import chat_relay
 import acme
 import player_profile
+import playstyle
 import league_match
 import opgg
 import updater
@@ -656,6 +657,10 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             q = urllib.parse.parse_qs(urlparse(self.path).query).get("queue", [None])[0]
             return self._run(lambda pid: val.recent(pid, 5, q), m.group(1))
+        m = re.fullmatch(r"/api/val/style/([0-9a-f-]{36})", path)
+        if m:
+            q = urllib.parse.parse_qs(urlparse(self.path).query).get("queue", [None])[0]
+            return self._run(lambda pid: playstyle.analyse(val, pid, q), m.group(1))
         m = re.fullmatch(r"/api/lol/match/(\d+)", path)
         if m:
             return self._run(lambda gid: dict(league_match.analyze(lol, gid), riotGrade=league_match.riot_grade(lol, gid)), m.group(1))

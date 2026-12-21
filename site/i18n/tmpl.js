@@ -31,8 +31,10 @@
   function init() {
     units = collect();
     attrs = [];
-    document.querySelectorAll("[aria-label]").forEach(function (e) {
-      var v = e.getAttribute("aria-label"); if (KO.test(v)) attrs.push({ el: e, orig: v });
+    ["aria-label", "placeholder"].forEach(function (an) {
+      document.querySelectorAll("[" + an + "]").forEach(function (e) {
+        var v = e.getAttribute(an); if (KO.test(v)) attrs.push({ el: e, an: an, orig: v });
+      });
     });
     meta = document.querySelector('meta[name="description"]');
     desc0 = meta ? meta.getAttribute("content") : "";
@@ -50,7 +52,7 @@
         u.node.nodeValue = t ? m[1] + t[i] + m[2] : u.orig;
       }
     });
-    attrs.forEach(function (a) { var t = lang === "ko" ? null : ATTR[a.orig]; a.el.setAttribute("aria-label", t ? t[i] : a.orig); });
+    attrs.forEach(function (a) { var t = lang === "ko" ? null : ATTR[a.orig]; a.el.setAttribute(a.an, t ? t[i] : a.orig); });
     var tt = lang === "ko" ? null : ATTR[title0]; document.title = tt ? tt[i] : title0;
     if (meta) { var d = lang === "ko" ? null : ATTR[desc0]; meta.setAttribute("content", d ? d[i] : desc0); }
     document.documentElement.lang = lang;

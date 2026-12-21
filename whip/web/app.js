@@ -356,6 +356,7 @@ function gameCard(p, me) {
       <div class="gc-name"><b>${esc(name)}</b>${tag ? `<small>#${esc(tag)}</small>` : ""}</div>
       <div class="gc-role">${esc(ag.name || "")}${ag.role ? " · " + esc(ag.role) : ""}</div></div>
     <div class="lbody">
+      ${p.style ? styleTags(p.style) : ""}
       <div class="lr-cur">${t.icon && p.tier ? `<img src="${t.icon}">` : `<span class="q">?</span>`}<div><small>현재 티어</small><b style="color:${p.tier ? t.color : "#c9ccd6"}">${p.tier ? esc(t.name) : "Unranked"}</b></div>
         <div class="rrv"><b>${p.tier ? p.rr : 0}</b><small>RR</small></div>
         <div class="rrbar"><i style="width:${Math.min(100, p.rr || 0)}%;background:${t.color}"></i></div></div>
@@ -437,6 +438,29 @@ function wantRecent(puuid, queue) {
   return null;
 }
 
+
+// ---- play-style tags (엔트리, A 앵커, 클러치 …) from the last matches
+function styleTags(st) {
+  if (st === undefined || st === null) return `<div class="sty"><span class="sty-load">플레이 스타일 분석 중…</span></div>`;
+  if (!st.tags || !st.tags.length) return "";
+  const tip = st.tags.map(t => "• " + esc(t.tip.replace("{map}", mapInfo(t.map).name)).replace(/^(.*)$/, "$1")).join("<br>");
+  const first = st.tags[0], rest = st.tags.length - 1;
+  return `<div class="sty"><span class="sty-pill ${first.tone}">${esc(first.label)}</span>${rest ? `<span class="sty-more">+${rest}</span>` : ""}
+    <div class="sty-tip"><b>${esc(st.head || "")}</b><br>${tip}</div></div>`;
+}
+function styleRow(st) {
+  return `<div class="sty-row"><div class="sty-head">${esc(st.head || "")}</div>${st.tags.map(t =>
+    `<div class="sty-line ${t.tone}"><span class="sty-pill ${t.tone}">${esc(t.label)}</span><span>${esc(t.tip.replace("{map}", mapInfo(t.map).name))}</span></div>`).join("")}</div>`;
+}
+const styleCache = {};
+function wantStyle(puuid, queue) {
+  const k = puuid + "|" + (queue || "");
+  if (styleCache[k] !== undefined) return styleCache[k];
+  styleCache[k] = null;
+  api("/api/val/style/" + puuid + (queue ? "?queue=" + encodeURIComponent(queue) : "")).then(r => { styleCache[k] = r; liveSig = ""; renderers.live(true); }).catch(() => { delete styleCache[k]; });
+  return null;
+}
+
 function lobbyCard(m) {
   const t = tierInfo(m.tier), pk = tierInfo(m.peak);
   const art = m.card ? `https://media.valorant-api.com/playercards/${m.card}/largeart.png` : "";
@@ -449,6 +473,7 @@ function lobbyCard(m) {
       ${t.icon ? `<img class="emblem" src="${t.icon}" alt="">` : ""}
       <div class="lname"><b>${esc(gn || "…")}</b><small>#${esc(tag || "")}</small></div><div class="llv">레벨 ${m.level || "-"}</div></div>
     <div class="lbody">
+      ${rc ? styleTags(wantStyle(m.puuid, window.__lobbyQueue)) : ""}
       <div class="lr-cur">${t.icon ? `<img src="${t.icon}">` : ""}<div><small>현재 티어</small><b style="color:${t.color}">${esc(t.name)}</b></div>
         <div class="rrv"><b>${m.tier ? m.rr : "-"}</b><small>RR</small></div>
         <div class="rrbar"><i style="width:${Math.min(100, m.rr || 0)}%;background:${t.color}"></i></div></div>
@@ -1614,6 +1639,7 @@ async function openProfile(puuid, more) {
     const p = await api(`/api/val/profile/${puuid}?n=${profN[puuid]}`);
     modal(profileView(p, m), "wide");
     pfMap(p, Object.keys(pfMapsOf(p))[0]);
+    api(`/api/val/style/${puuid}`).then(st => { const el = $("#pf-tags"); if (el && st?.tags?.length) el.innerHTML = styleRow(st); }).catch(() => { });
   } catch (e) { modal(errBox(e), "wide"); }
 }
 const ago = ms => { const s = (Date.now() - ms) / 1000; return s < 3600 ? `${Math.max(1, Math.round(s / 60))}분 전` : s < 86400 ? `${Math.round(s / 3600)}시간 전`
@@ -1648,6 +1674,7 @@ function profileView(p, m) {
     <div class="pf-head" style="--art:url('${m.card ? `https://media.valorant-api.com/playercards/${m.card}/wideart.png` : ""}')">
       <div><h1>${esc(gn || "플레이어")}<small>#${esc(tag || "")}</small></h1><div class="sub">· 레벨 ${m.level || "-"}</div></div>
       ${tracker ? `<a class="btn ghost" href="${tracker}" target="_blank" rel="noopener">${IC.ext} Tracker</a>` : ""}</div>
+    <div id="pf-tags"></div>
     <div class="pf-top">
       <div class="pf-box">${t.icon ? `<img src="${t.icon}">` : ""}<div><small>현재 티어</small><b style="color:${t.color}">${esc(t.name)}</b><small>${m.rr ?? 0} RR</small></div></div>
       <div class="pf-box">${pk.icon ? `<img src="${pk.icon}">` : ""}<div><small>최고 티어</small><b style="color:${pk.color}">${esc(pk.name)}</b><small>${esc(actLabel(m.peakAct))}</small></div></div>

@@ -219,6 +219,22 @@ t("계정 페이지의 \"계정 삭제\"를 누르면 저장된 계정 정보와
   "在<a href=\"account.html\">账户页面</a>点击“删除账户”，已保存的账户信息、申请记录和令牌会立即删除。登录 Cookie 会在退出登录或 30 天后过期。",
   "<a href=\"account.html\">アカウントページ</a>で「アカウント削除」を押すと、保存されたアカウント情報、申請記録、トークンがただちに削除されます。ログイン用 Cookie はログアウトするか 30 日後に失効します。",
   "Cliquez sur « Supprimer le compte » sur la <a href=\"account.html\">page du compte</a> : les informations du compte, les demandes et les jetons enregistrés sont supprimés immédiatement. Le cookie de connexion expire à la déconnexion ou après 30 jours.")
+
+t("Discord 서버","Discord server","Discord 服务器","Discordサーバー","Serveur Discord")
+t("커뮤니티 참여하기","Join the community","加入社区","コミュニティに参加","Rejoindre la communauté")
+t("문의하기","Contact us","联系我们","お問い合わせ","Nous contacter")
+t("질문, 문제 신고, 의견을 남겨 주세요. 답장이 필요하면 이메일이나 연락 방법을 적어 주세요.","Leave a question, bug report or feedback. If you want a reply, add your email or another way to reach you.","请留下问题、故障反馈或意见。需要回复的话，请填写邮箱或其他联系方式。","質問、不具合の報告、ご意見をお寄せください。返信が必要な場合は、メールアドレスや連絡方法を書いてください。","Laissez une question, un signalement de problème ou un avis. Pour recevoir une réponse, indiquez votre e-mail ou un autre moyen de vous joindre.")
+t("이름 (선택)","Name (optional)","姓名（可选）","お名前（任意）","Nom (facultatif)")
+t("이메일 (선택)","Email (optional)","邮箱（可选）","メールアドレス（任意）","E-mail (facultatif)")
+t("다른 연락 방법 (선택)","Other contact (optional)","其他联系方式（可选）","その他の連絡方法（任意）","Autre contact (facultatif)")
+t("메시지","Message","消息","メッセージ","Message")
+t("보내기","Send","发送","送信","Envoyer")
+t("닫기","Close","关闭","閉じる","Fermer")
+t("사이트 오른쪽 아래 문의 창에 적은 이름, 이메일, 연락 방법, 메시지는 답변을 위해서만 저장해요. 요청하면 삭제해요. 같은 사람이 여러 번 보내는 것을 막으려고 접속 주소를 되돌릴 수 없게 변환한 값만 잠시 남겨요.",
+  "The name, email, contact details and message you enter in the contact window at the bottom right of the site are stored only to reply to you, and deleted on request. To stop one person sending many messages, a one-way scrambled form of the connecting address is kept for a short time.",
+  "你在网站右下角联系窗口中填写的姓名、邮箱、联系方式和消息，仅用于回复你，应你的要求会删除。为防止同一个人反复发送，会短暂保留连接地址经不可逆转换后的值。",
+  "サイト右下のお問い合わせ画面に入力したお名前、メールアドレス、連絡方法、メッセージは、返信のためにのみ保存し、ご希望があれば削除します。同じ人が何度も送るのを防ぐため、接続元アドレスを元に戻せない形に変換した値だけを短期間保持します。",
+  "Le nom, l'e-mail, les coordonnées et le message saisis dans la fenêtre de contact en bas à droite du site sont conservés uniquement pour vous répondre, et supprimés sur demande. Pour éviter l'envoi répété par une même personne, une version irréversiblement brouillée de l'adresse de connexion est gardée brièvement.")
 # attributes / title / meta
 A = {}
 def a(k, en, zh, ja, fr): A[k] = (en, zh, ja, fr)
@@ -228,3 +244,7 @@ a("Whip 한눈에 보기","Whip at a glance","Whip 一览","Whip を一目で","
 a("whipgg — VALORANT · LoL 로컬 도우미 | Whip","whipgg — VALORANT · LoL Local Companion | Whip","whipgg — VALORANT · LoL 本地助手 | Whip","whipgg — VALORANT · LoL ローカルアシスタント | Whip","whipgg — Assistant local VALORANT · LoL | Whip")
 a("VALORANT와 리그 오브 레전드를 위한 로컬 도우미. 전적, 상점, 인게임 오버레이.","A local companion for VALORANT and League of Legends. Stats, shop and in-game overlay.","面向 VALORANT 和英雄联盟的本地助手。战绩、商店、游戏内悬浮层。","VALORANT とリーグ・オブ・レジェンドのためのローカルアシスタント。戦績、ショップ、ゲーム内オーバーレイ。","Un assistant local pour VALORANT et League of Legends. Stats, boutique et overlay en jeu.")
 a("Whip 개인정보처리방침","Whip Privacy Policy","Whip 隐私政策","Whip プライバシーポリシー","Politique de confidentialité de Whip")
+
+a("문의하기","Contact us","联系我们","お問い合わせ","Nous contacter")
+a("닫기","Close","关闭","閉じる","Fermer")
+a("예: Discord 아이디","e.g. Discord ID","例如：Discord ID","例：Discord ID","ex. : identifiant Discord")
