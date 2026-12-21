@@ -1,5 +1,8 @@
 """League of Legends post-game analysis from the League client's own match history (LCU)."""
-from common import HttpError, log
+import json
+import os
+
+from common import DATA_DIR, HttpError, log
 
 POS = {"TOP": "top", "JUNGLE": "jungle", "MIDDLE": "middle", "MID": "middle", "BOTTOM": "bottom", "UTILITY": "utility",
        "SUPPORT": "utility", "NONE": "", "": ""}
@@ -135,3 +138,47 @@ def analyze(lol, game_id):
     for p in parts:
         p["rank"] = lol.rank(p["puuid"]) if p.get("puuid") else {}
     return lol.cache.put(("lolmatch", game_id), out)
+
+
+# ---- Riot's own end-of-game grade (S, A+, B-, ...). The client only offers it for your last game while its
+# end-of-game screen is up, so it is saved to disk the moment it shows.
+GRADES = os.path.join(DATA_DIR, "lol_grades.json")
+
+
+def _load_grades():
+    try:
+        with open(GRADES, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def capture_grade(lol):
+    """Save the grade of the game that just ended (call while the end-of-game screen is up)."""
+    if lol.cache.get("grade-poll", 4):
+        return
+    lol.cache.put("grade-poll", True)
+    try:
+        u = lol.req("GET", "/lol-end-of-game/v1/champion-mastery-updates") or {}
+    except HttpError:
+        return
+    gid, grade = u.get("gameId"), u.get("grade")
+    if not gid or not grade:
+        return
+    d = _load_grades()
+    if d.get(str(gid)) != grade:
+        d[str(gid)] = grade
+        if len(d) > 200:
+            for k in sorted(d)[:len(d) - 200]:
+                d.pop(k, None)
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(GRADES, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+        except OSError as e:
+            log("lol grade save failed", repr(e))
+
+
+def riot_grade(lol, game_id):
+    capture_grade(lol)
+    return _load_grades().get(str(game_id))

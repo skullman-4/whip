@@ -292,6 +292,12 @@ class League:
             s = self.champ_select()
             if s:
                 out["champSelect"] = self._cs_view(s)
+        elif phase in ("EndOfGame", "PreEndOfGame", "WaitingForStats"):
+            try:
+                import league_match
+                league_match.capture_grade(self)
+            except Exception as e:
+                log("lol grade", repr(e))
         elif phase in ("InProgress", "GameStart", "Reconnect"):
             out["game"] = self._game_view()
             sess = self.game_session() or {}

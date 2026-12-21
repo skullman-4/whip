@@ -167,6 +167,7 @@ NAMES = (b"message", b"presence", b"iq")
 DELIM = (b" ", b">", b"/", b"\t", b"\r", b"\n")
 RE_ATTR = re.compile(rb"\s(id|to|from|type)\s*=\s*(['\"])(.*?)\2", re.S)
 RE_BODY = re.compile(rb"<body>(.*?)</body>", re.S)
+RE_USER = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@[a-z0-9]+\.pvp\.net$", re.I)
 RE_ROOM = re.compile(r"^[^@\s'\"<>&]{1,200}@ares-(?:coregame|pregame|parties)[a-z0-9.\-]{0,120}$", re.I)
 
 
@@ -293,7 +294,15 @@ class Conn:
         if head is None:
             return st
         a = {m.group(1).decode(): xml_unescape(m.group(3).decode("utf-8", "replace")) for m in RE_ATTR.finditer(st[:head])}
-        if a.get("type") != "groupchat" or not room_of(a.get("to")):
+        kind, dest = a.get("type"), None
+        if kind == "groupchat":
+            dest = room_of(a.get("to"))
+        elif kind == "chat" and state["fx"].get("whisper", True):          # whisper to a friend (bare JID)
+            bare = (a.get("to") or "").split("/", 1)[0]
+            dest = bare if RE_USER.match(bare) else None
+        if not dest:
+            if kind != "groupchat":       # diagnostics for whispers: only type and the server part of the address, never the text
+                log("relay: outgoing", kind, "to=*@" + ((a.get("to") or "?").split("@", 1)[-1][:60]), "(not animated)")
             return st
         m = RE_BODY.search(st)
         if not m:
@@ -301,9 +310,13 @@ class Conn:
         body = xml_unescape(m.group(1).decode("utf-8", "replace"))
         steps = chatfx.plan(body, speed=state["fx"].get("speed", "normal"), loops=state["fx"].get("loops", 2))
         if not steps:
+            if kind == "chat":
+                log("relay: whisper without an animation command")
             return st
         first = steps[0][0]
-        self.player.start(a["to"], a.get("id") or ("whip-fx-%x" % int(time.time() * 1000)), steps)
+        if kind == "chat":
+            log("relay: whisper animation start")
+        self.player.start(dest, a.get("id") or ("whip-fx-%x" % int(time.time() * 1000)), steps, kind)
         state["played"] += 1
         state["last"] = body.split()[0]
         return st[:m.start(1)] + xml_escape(first).encode() + st[m.end(1):]
@@ -317,9 +330,9 @@ class Conn:
             if self.split.clean():
                 st = self.player.tick(now)
                 if st:
-                    room, mid, text = st
-                    send_all(b, ("<message id='%s' to='%s' type='groupchat'><body>%s</body></message>"
-                                 % (xml_escape(mid), xml_escape(room), xml_escape(text))).encode())
+                    room, mid, text, kind = st
+                    send_all(b, ("<message id='%s' to='%s' type='%s'><body>%s</body></message>"
+                                 % (xml_escape(mid), xml_escape(room), kind, xml_escape(text))).encode())
             wait = self.player.due(now)
             ready_s = [s for s in (a, b) if s.pending()]
             if not ready_s:

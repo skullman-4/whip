@@ -199,6 +199,16 @@ def status():
     return out
 
 
+DEFAULT_TIMERS = {"enabled": True, "size": 0.27, "x": 0.0, "y": 0.0, "font": 1.0, "left": False}
+config.data["lol"].setdefault("timers", dict(DEFAULT_TIMERS))
+lol_timer_preview = {"until": 0}
+
+
+def lol_timers_preview(body):
+    lol_timer_preview["until"] = time.time() + 20 if body.get("on", True) else 0
+    return {"ok": True, "until": lol_timer_preview["until"]}
+
+
 def set_config(body):
     il = body.get("instalock")
     if isinstance(il, dict):
@@ -224,6 +234,15 @@ def set_config(body):
                 cur[k] = bool(lc[k])
         if "delay" in lc:
             cur["delay"] = min(25.0, max(0.0, float(lc["delay"] or 0)))
+        tm = lc.get("timers")
+        if isinstance(tm, dict):
+            t = cur.setdefault("timers", dict(DEFAULT_TIMERS))
+            for k in ("enabled", "left"):
+                if k in tm:
+                    t[k] = bool(tm[k])
+            for k, lo, hi in (("size", 0.1, 0.5), ("x", 0.0, 0.3), ("y", 0.0, 0.3), ("font", 0.6, 2.0)):
+                if k in tm:
+                    t[k] = min(hi, max(lo, float(tm[k] or 0)))
         if isinstance(lc.get("roles"), dict):
             for role, v in lc["roles"].items():
                 if role in cur["roles"] and isinstance(v, dict):
@@ -424,7 +443,8 @@ def riot_launch(body):
 
 
 def relay_launch(body):
-    chat_relay.launch("valorant" if body.get("product", "valorant") == "valorant" else "league_of_legends",
+    prod = body.get("product", "valorant")
+    chat_relay.launch(None if prod in ("", "none") else "valorant" if prod == "valorant" else "league_of_legends",
                       restart=bool(body.get("restart")))
     return relay_status()
 
@@ -516,7 +536,7 @@ def overlay_test_start(body):
 ROUTES_GET = {
     "/api/status": lambda q: status(),
     "/api/events": lambda q: list(events),
-    "/api/config": lambda q: dict(config.data, overlayTest=overlay_test["until"],
+    "/api/config": lambda q: dict(config.data, overlayTest=overlay_test["until"], lolTimersPreview=lol_timer_preview["until"],
                                   overlayCalib=overlay_calib if overlay_calib["until"] > time.time() else None),
     "/api/val/minimap": lambda q: val.minimap_settings(),
     "/api/relay": relay_status,
@@ -547,6 +567,7 @@ ROUTES_GET = {
 ROUTES_POST = {
     "/api/config": set_config,
     "/api/overlay/test": overlay_test_start,
+    "/api/lol/timers/preview": lol_timers_preview,
     "/api/overlay/calibrate": overlay_calibrate,
     "/api/relay/link": relay_link,
     "/api/relay/unlink": relay_unlink,
@@ -631,7 +652,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._run(val.recent, m.group(1))
         m = re.fullmatch(r"/api/lol/match/(\d+)", path)
         if m:
-            return self._run(lambda gid: league_match.analyze(lol, gid), m.group(1))
+            return self._run(lambda gid: dict(league_match.analyze(lol, gid), riotGrade=league_match.riot_grade(lol, gid)), m.group(1))
         m = re.fullmatch(r"/api/val/profile/([0-9a-f-]{36})", path)
         if m:
             q = urllib.parse.parse_qs(urlparse(self.path).query)
@@ -815,6 +836,45 @@ class OverlayKeeper(threading.Thread):
             time.sleep(3)
 
 
+LOL_ALIVE = os.path.join(DATA_DIR, "lol_overlay.alive")
+
+
+class LolOverlayKeeper(threading.Thread):
+    """Keeps the League minimap-timer overlay running (it draws only while the League game is in front)."""
+    daemon = True
+
+    def __init__(self):
+        super().__init__(name="lol-overlay-keeper")
+        self.started_at = 0
+
+    def alive(self):
+        try:
+            with open(LOL_ALIVE, "r", encoding="utf-8") as f:
+                return time.time() - json.load(f).get("t", 0) < 8
+        except (OSError, ValueError):
+            return False
+
+    def spawn(self):
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lol_overlay.py")
+        exe = sys.executable
+        pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
+        if os.path.exists(pyw):
+            exe = pyw
+        self.started_at = time.time()
+        subprocess.Popen([exe, script, str(PORT), str(os.getpid())], creationflags=0x08000000)
+        log("lol overlay start")
+
+    def run(self):
+        while True:
+            try:
+                on = (config.data["lol"].get("timers") or {}).get("enabled", True)
+                if on and not self.alive() and time.time() - self.started_at > 25:
+                    self.spawn()
+            except Exception as e:
+                log("lol overlay keeper error", repr(e))
+            time.sleep(3)
+
+
 def build_data(b):
     """Matchup build against one champion, or (opponent 0) the usual build against everyone."""
     champ, opp = int(b["champ"]), int(b.get("opponent") or 0)
@@ -828,6 +888,7 @@ def main():
     srv.daemon_threads = True
     if "--no-overlay" not in sys.argv:
         OverlayKeeper().start()
+        LolOverlayKeeper().start()
     translator.start()
     updater.start()
     threading.Thread(target=relay_watch, daemon=True).start()

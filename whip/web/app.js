@@ -216,25 +216,27 @@ function goWaiting() {
   for (const id of ["history", "store", "skins"]) delete $("#tab-" + id).dataset.loaded;
 }
 
-function rankBlock(p) {
-  const t = tierInfo(p.tier), pk = tierInfo(p.peak);
-  return `<div class="rank"><div><div class="t" style="color:${t.color}">${esc(t.name)}${p.tier ? ` · ${p.rr}RR` : ""}</div>
-    <div class="s">최고 ${esc(pk.name)}${p.leaderboard ? ` · #${p.leaderboard}` : ""}${p.games ? ` · ${p.wins}승/${p.games}판` : ""}</div></div>
-    ${t.icon ? `<img src="${t.icon}" alt="">` : ""}</div>`;
-}
+const PG_SILHOUETTE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/></svg>`;
 function playerCard(p, me) {
   const ag = D.agents[p.agent];
-  const sk = p.vandal && (D.skinByChroma[p.vandal] || D.skin[p.vandal]);
-  const name = p.name || (p.hidden ? `(숨김) ${ag?.name || ""}` : "…");
-  const img = p.agent ? agentImg(p.agent) : p.card ? `https://media.valorant-api.com/playercards/${p.card}/smallart.png` : "";
-  const meta = [p.lobby ? (p.owner ? "파티장" : "") : (ag?.name || "선택 중"), p.level ? `Lv ${p.level}` : ""].filter(Boolean).join(" · ");
-  return `<div class="pcard ${p.puuid === me ? "me" : ""} ${p.party ? "party" + p.party : ""}">
-    ${img ? `<img class="agent" src="${img}" alt="">` : `<div></div>`}
-    <div><div class="pname">${esc(name)} ${p.party ? `<span class="party p${p.party}">파티 ${p.party}</span>` : ""}
-      ${p.locked === "locked" ? `<span class="tag live">확정</span>` : ""}</div>
-      <div class="pmeta">${esc(meta)}</div>
-      ${sk ? `<img class="skin" src="${sk.icon}" title="${esc(sk.name)}" alt="">` : ""}</div>
-    ${rankBlock(p)}</div>`;
+  const t = tierInfo(p.tier), pk = tierInfo(p.peak);
+  const full = p.name || "";
+  const [gn, tag] = full.split("#");
+  let nameHtml;
+  if (gn) nameHtml = `<span class="pg-nm">${esc(gn)}</span>${tag ? `<span class="pg-tag">#${esc(tag)}</span>` : ""}`;
+  else nameHtml = `<span class="pg-nm pg-dim">${p.hidden ? "(숨김)" : "•••"}</span>`;
+  const img = p.agent ? agentImg(p.agent) : "";
+  const picking = !p.agent || (p.locked && p.locked !== "locked");
+  const meta = [p.agent ? (ag?.name || "") : "선택 중", p.level ? `Lv ${p.level}` : ""].filter(Boolean).join(" · ");
+  const partyN = p.party ? (PARTY_LABEL[(window.__pgParty || {})[p.party]] || "파티") + " " + p.party : "";
+  const sub = `최고 ${pk.name}${p.leaderboard ? ` · #${p.leaderboard}` : ""}${p.games ? ` · ${p.wins}승/${p.games}판` : ""}`;
+  return `<div class="pg-row ${p.puuid === me ? "me" : ""} ${p.party ? "party" + p.party : ""} ${p.locked === "locked" ? "locked" : ""} ${picking ? "picking" : ""}">
+    <div class="pg-av">${img ? `<img src="${img}" alt="">` : PG_SILHOUETTE}</div>
+    <div class="pg-name"><div class="pg-n" title="${esc(full || (p.hidden ? "(숨김)" : ""))}">${nameHtml}</div><div class="pg-m">${esc(meta)}</div></div>
+    <div class="pg-badges">${partyN ? `<span class="pg-b p${p.party}">${esc(partyN)}</span>` : ""}${p.locked === "locked" ? `<span class="pg-b lk">확정</span>` : ""}</div>
+    <div class="pg-rank"><div class="t" style="color:${p.tier ? t.color : "var(--dim)"}">${esc(t.name)}${p.tier ? ` · ${p.rr}RR` : ""}</div><div class="s" title="${esc(sub)}">${esc(sub)}</div></div>
+    <div class="pg-ri">${t.icon ? `<img src="${t.icon}" alt="">` : `<span>?</span>`}</div>
+  </div>`;
 }
 function teamAvg(ps) {
   const ranked = ps.filter(p => p.tier > 2);
@@ -243,6 +245,8 @@ function teamAvg(ps) {
 }
 
 function pregameView(d) {
+  window.__pgParty = {};
+  d.players.forEach(p => { if (p.party) window.__pgParty[p.party] = (window.__pgParty[p.party] || 0) + 1; });
   const m = mapInfo(d.map);
   const mine = d.players.find(p => p.puuid === d.me) || {};
   const taken = new Set(d.players.filter(p => p.team === "ally" && p.puuid !== d.me && p.locked === "locked").map(p => p.agent));
@@ -256,9 +260,9 @@ function pregameView(d) {
       <div class="agents">${D.agentList.map(id => `<button class="agent-btn ${mine.agent === id ? "sel" : ""} ${taken.has(id) ? "taken" : ""}"
         ${taken.has(id) || lockedMe ? "disabled" : ""} onclick="pick('${d.matchId}','${id}',false)" ondblclick="pick('${d.matchId}','${id}',true)">
         <img src="${D.agents[id].icon}" alt=""><span>${esc(D.agents[id].name)}</span></button>`).join("")}</div></div>
-    <div class="teams"><div class="team ally"><h3>우리 팀 <span class="sub">${teamAvg(d.players.filter(p => p.team === "ally"))}</span></h3>
+    <div class="teams pg"><div class="team ally"><h3>우리 팀 <span class="pg-avg">${teamAvg(d.players.filter(p => p.team === "ally"))}</span></h3>
       ${d.players.filter(p => p.team === "ally").map(p => playerCard(p, d.me)).join("")}</div>
-      ${d.players.some(p => p.team === "enemy") ? `<div class="team enemy"><h3>상대 팀 <span class="sub">${teamAvg(d.players.filter(p => p.team === "enemy"))}</span></h3>
+      ${d.players.some(p => p.team === "enemy") ? `<div class="team enemy"><h3>상대 팀 <span class="pg-avg">${teamAvg(d.players.filter(p => p.team === "enemy"))}</span></h3>
       ${d.players.filter(p => p.team === "enemy").map(p => playerCard(p, d.me)).join("")}</div>` : ""}</div>`;
 }
 async function pick(matchId, agent, lock) {
@@ -476,12 +480,19 @@ function menusView(p) {
   if (!p) return `<div class="empty"><b>로비</b>파티 정보를 불러오는 중…</div>`;
   return `<div class="lobby-head"><span class="diamond"></span><h2>내 로비</h2><span class="line"></span><span class="count">${p.members.length}명</span></div>
     <div class="lcards">${p.members.map(lobbyCard).join("")}</div>
-    ${gameStartPanel(p)}
-    <div style="height:28px"></div>${instalockPanel()}`;
+    ${gameStartPanel(p)}`;
 }
 
+// ---------------------------------------------------------------- VALORANT preset tab (instalock lives here, apart from the lobby)
+renderers.valpreset = async () => {
+  const el = $("#tab-valpreset");
+  try { lobbyCfg = await api("/api/config"); } catch { }
+  if (!ownedAgents) { try { ownedAgents = (await api("/api/val/agents")).owned; } catch { } }
+  el.innerHTML = `<div class="lobby-head"><span class="diamond"></span><h2>프리셋</h2><span class="line"></span></div>${instalockPanel()}`;
+};
+
 async function ilSave(patch, msg) {
-  try { lobbyCfg = await api("/api/config", { instalock: patch }); if (msg) toast(msg); liveSig = ""; renderers.live(true); }
+  try { lobbyCfg = await api("/api/config", { instalock: patch }); if (msg) toast(msg); liveSig = ""; renderers.live(true); if (tab === "valpreset") renderers.valpreset(true); }
   catch (e) { toast("실패: " + e.message); }
 }
 function ilPick(id) {
@@ -1069,14 +1080,20 @@ function champSelectView(c) {
   const ban = id => `<span class="cs-ban">${id ? `<img src="${champIcon(id)}">` : ""}</span>`;
   const pad = (arr, n) => arr.concat(Array(Math.max(0, n - arr.length)).fill(0)).slice(0, Math.max(n, arr.length));
   const turn = c.current ? (c.current.type === "ban" ? "내 밴 차례" : "내 픽 차례") : c.othersTurn ? "다른 플레이어 차례" : (c.timer.phase === "FINALIZATION" ? "준비 완료" : "대기 중");
-  const allyCard = m => `<div class="cs-p ${m.me ? "me" : ""}" style="--sp:url('${m.champ ? splash(m.champ) : ""}')">
-      ${m.champ ? `<img class="ic" src="${champIcon(m.champ)}">` : `<span class="ic q">?</span>`}
-      <div class="nm"><b>${esc((m.name || "소환사").split("#")[0])}</b><small>${m.name?.includes("#") ? "#" + esc(m.name.split("#")[1]) : ""}</small>${m.me ? `<span class="mi">나</span>` : ""}
-        <div class="sub2">${POS_ICON[m.pos] || ""} ${(m.pos || "").toUpperCase()} <span>${esc(D.champs[m.champ]?.name || "")}</span>${m.locked ? "" : m.champ ? " · 고민 중" : ""}</div></div>
-      <div class="rk">${lolRankShort(m.rank)}</div></div>`;
-  const enemyCard = (m, i) => `<div class="cs-p enemy" style="--sp:url('${m.champ ? splash(m.champ) : ""}')">
-      <div class="rk"></div><div class="nm r"><b>상대${i + 1}</b><div class="sub2"><span>${esc(D.champs[m.champ]?.name || "선택 중")}</span> ${m.pos ? `${POS_ICON[m.pos] || ""} ${m.pos.toUpperCase()}` : ""}</div></div>
-      ${m.champ ? `<img class="ic" src="${champIcon(m.champ)}">` : `<span class="ic q">?</span>`}</div>`;
+  const csRow = (m, enemy, i) => {
+    const full = enemy ? `상대${i + 1}` : (m.name || "소환사");
+    const [gn, tag] = full.split("#");
+    const cn = D.champs[m.champ]?.name || "";
+    const state = m.champ ? (m.locked || enemy ? "" : " · 고민 중") : "";
+    const sub = [m.pos ? `<i class="cs-pos">${POS_ICON[m.pos] || ""}</i>${esc(m.pos.toUpperCase())}` : "", m.champ ? `<span>${esc(cn)}${state}</span>` : `<span class="dim">선택 중</span>`].filter(Boolean).join(" ");
+    return `<div class="cs-row ${enemy ? "enemy" : ""} ${m.me ? "me" : ""}" style="--sp:url('${m.champ ? splash(m.champ) : ""}')">
+      ${m.champ ? `<img class="cs-ic" src="${champIcon(m.champ)}" alt="">` : `<span class="cs-ic q">?</span>`}
+      <div class="cs-nm"><div class="cs-n" title="${esc(full)}"><b>${esc(gn)}</b>${tag ? `<small>#${esc(tag)}</small>` : ""}${m.me ? `<span class="mi">나</span>` : ""}</div>
+        <div class="cs-s">${sub}</div></div>
+      <div class="cs-rk">${enemy ? "" : lolRankShort(m.rank)}</div></div>`;
+  };
+  const allyCard = m => csRow(m, false);
+  const enemyCard = (m, i) => csRow(m, true, i);
   return `<section class="cs-hero" style="--sp:url('${champ ? splash(champ) : ""}')"><i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i>
       <div class="cs-left"><div class="g-tags"><span class="live amber"><i></i>챔피언 선택</span>${me.locked ? `<span class="okp">고정됨</span>` : ""}</div>
         <div class="cs-champ">${esc(D.champs[champ]?.name || "챔피언 선택 중")}</div><div class="g-sub">${POS_ICON[me.pos] || ""} ${(me.pos || "").toUpperCase()}</div></div>
@@ -1085,9 +1102,9 @@ function champSelectView(c) {
       <div class="cs-toggles">${[["autoAccept", "자동 수락"], ["autoBan", "자동 밴"], ["autoPick", "자동 픽"]].map(([k, t]) =>
         `<label class="switch pill-sw"><input type="checkbox" ${lc[k] ? "checked" : ""} onchange="lolToggle('${k}', this.checked)"><i></i>${t}</label>`).join("")}
         <label class="switch pill-sw"><input type="checkbox" ${lc.autoBuild ? "checked" : ""} onchange="lolToggle('autoBuild', this.checked)"><i></i>자동 빌드</label></div></section>
-    <div class="cs-grid"><div><div class="sec-head a"><span class="gem"></span><h2>우리 팀</h2><span class="line"></span></div>${c.team.map(allyCard).join("")}</div>
+    <div class="cs-grid"><div class="cs-col"><div class="sec-head a"><span class="gem"></span><h2>우리 팀</h2><span class="line"></span></div>${c.team.map(allyCard).join("")}</div>
       <div class="cs-mid card" id="cs-build">${buildPanel(c)}</div>
-      <div><div class="sec-head e r"><span class="line"></span><h2>상대 팀</h2><span class="gem"></span></div>${c.enemies.map(enemyCard).join("")}</div></div>`;
+      <div class="cs-col"><div class="sec-head e"><span class="gem"></span><h2>상대 팀</h2><span class="line"></span></div>${c.enemies.map(enemyCard).join("")}</div></div>`;
 }
 function lolRankShort(r) {
   const s = r?.RANKED_SOLO_5x5;
@@ -1170,11 +1187,29 @@ renderers.lolauto = async force => {
       <div class="pr-switches">${sw1("autoAccept", "자동 수락")}${sw1("autoBan", "프리셋 밴 자동 실행")}${sw1("autoPick", "프리셋 픽 자동 실행")}${sw1("autoBuild", "자동 빌드")}
         <label class="sub">대기(초) <input type="number" min="0" max="25" step="0.5" value="${lc.delay}" style="width:76px" onchange="saveCfg({lol:{delay:+this.value}})"></label></div>
       <p class="sub">자동 수락·밴·픽은 Riot 약관상 제재받을 수 있는 자동화예요. 켜는 건 본인 판단이에요.</p></section>
+    ${timersPanel(lc.timers || {})}
     <section class="panel pr-grid"><div class="pr-row pr-titles"><span></span><span class="pr-t">픽</span><span class="pr-t">밴</span></div>
       ${rows.map(([r, t, ic]) => `<div class="pr-row"><b>${ic} ${t}</b>${presetSlots(r, "pick")}${presetSlots(r, "ban")}</div>`).join("")}</section>
     <h3>최근 동작</h3><div class="panel log" id="events"></div>`;
   renderEvents();
 };
+function timersPanel(t) {
+  const on = t.enabled !== false;
+  const sl = (k, label, min, max, step, val, unit) => `<label class="tm-sl">${label}<input type="range" min="${min}" max="${max}" step="${step}" value="${val}"
+      oninput="this.nextElementSibling.textContent=this.value+'${unit}'" onchange="tmSet('${k}', +this.value / ${unit === "%" ? 100 : 1})"><b>${val}${unit}</b></label>`;
+  return `<section class="panel pr-head"><div class="sec-head a"><span class="gem"></span><h2>미니맵 타이머</h2><span class="line"></span></div>
+    <p class="sub">미니맵 위에 정글 몬스터가 나오기까지 남은 시간을 숫자로 띄워요. 일반 캠프는 게임 시작 후 <b>처음 생성</b>까지만 세고, 용·바론·전령은 처치 시각부터 다시 나올 때까지 세요. 롤 화면이 앞에 있고 테두리 없는 창 또는 창 모드일 때만 보여요.</p>
+    <div class="pr-switches"><label class="switch pill-sw"><input type="checkbox" ${on ? "checked" : ""} onchange="tmSet('enabled', this.checked)"><i></i>미니맵 타이머</label>
+      <label class="switch pill-sw"><input type="checkbox" ${t.left ? "checked" : ""} onchange="tmSet('left', this.checked)"><i></i>미니맵이 왼쪽에 있음</label>
+      <button class="btn" onclick="tmPreview()">위치 맞추기 (20초 미리보기)</button></div>
+    <div class="tm-grid">${sl("size", "미니맵 크기", 15, 40, 0.5, Math.round((t.size ?? 0.27) * 1000) / 10, "%")}${sl("x", "가로 위치", 0, 20, 0.5, Math.round((t.x ?? 0) * 1000) / 10, "%")}
+      ${sl("y", "세로 위치", 0, 20, 0.5, Math.round((t.y ?? 0) * 1000) / 10, "%")}${sl("font", "글자 크기", 60, 200, 5, Math.round((t.font ?? 1) * 100), "%")}</div>
+    <p class="sub">"위치 맞추기"를 누른 뒤 롤 게임 화면(또는 연습 모드)에서 노란 점선 틀이 미니맵에 딱 맞도록 크기와 위치를 조절하세요.</p></section>`;
+}
+async function tmSet(k, v) {
+  try { cfg = await api("/api/config", { lol: { timers: { [k]: v } } }); } catch (e) { toast("실패: " + e.message); }
+}
+async function tmPreview() { try { await api("/api/lol/timers/preview", { on: true }); toast("20초 동안 미니맵 위치 틀을 보여줘요"); } catch (e) { toast("실패: " + e.message); } }
 function presetSlots(role, kind) {
   const ids = cfg.lol.roles[role][kind];
   return `<div class="pr-slots">${[0, 1, 2].map(i => {
@@ -1771,7 +1806,8 @@ function lolAnalysisView(a, inline) {
   window.__lolm = a.minutes;                       // for the per-minute detail panel
   const me = a.players.find(p => p.pid === a.me) || {};
   const champ = D.champs[me.champ] || {};
-  const g = GRADE(me.vsLobby);
+  const whipG = GRADE(me.vsLobby), rg = a.riotGrade || "";          // Riot's own grade (A+, S, ...) when the client gave it
+  const g = rg || whipG, gcol = GRADE_COL[rg ? rg[0] : whipG] || "#f2c14e";
   const won = a.won;
   const when = new Date(a.start).toLocaleString("ko-KR", { weekday: "short", hour: "numeric", minute: "2-digit" });
   const maxDev = Math.max(30, ...a.players.map(p => Math.abs(p.vsLobby)));
@@ -1806,9 +1842,9 @@ function lolAnalysisView(a, inline) {
       <div class="hero-actions">${inline ? `<button class="btn ghost" onclick="lolClosePost()">${IC.back} 로비로 돌아가기</button>` : `<button class="btn ghost" data-close>${IC.back} 닫기</button>`}</div></section>
     <div class="an-grid">
       <section class="card"><div class="card-head"><span>내 퍼포먼스</span></div>
-        <div class="perf"><div class="ring" style="--g:${GRADE_COL[g]}"><b>${g}</b><small>${signed(me.vsLobby)} %</small></div>
-          <div><h3 class="perf-title">로비 평균보다 ${Math.abs(me.vsLobby)}% ${me.vsLobby >= 0 ? "높음" : "낮음"}</h3><div class="perf-sub">매치 ${a.players.length}명 중 ${me.place}위</div>
-            <div class="perf-note">등급은 KDA, 킬 관여율, 피해량, 골드, CS, 시야를 다른 플레이어와 비교한 결과예요. 서포터는 시야와 관여율 비중이 더 커요.</div></div></div>
+        <div class="perf"><div class="ring" style="--g:${gcol}"><b>${esc(g)}</b><small>${rg ? "Riot 등급" : signed(me.vsLobby) + " %"}</small></div>
+          <div><h3 class="perf-title">로비 평균보다 ${Math.abs(me.vsLobby)}% ${me.vsLobby >= 0 ? "높음" : "낮음"}</h3><div class="perf-sub">매치 ${a.players.length}명 중 ${me.place}위${rg ? ` · Whip 점수 ${whipG}` : ""}</div>
+            <div class="perf-note">${rg ? "큰 글자는 Riot이 매긴 등급이에요. " : ""}Whip 점수는 KDA, 킬 관여율, 피해량, 골드, CS, 시야를 이 판의 다른 플레이어와 비교한 결과예요. Riot 등급과 계산 방식이 달라서 다를 수 있어요.</div></div></div>
         <div class="dist"><div class="axis"></div><div class="mid"><span>로비 평균</span></div>
           ${place(a.players.filter(p => p.team === a.myTeam && p.pid !== a.me), -1)}${place(a.players.filter(p => p.team !== a.myTeam), 1)}${place([me], -1)}</div>
         <div class="legend"><span><i class="ally"></i>우리 팀</span><span><i class="enemy"></i>상대 팀</span><span><i class="me"></i>나</span></div>
@@ -1843,7 +1879,7 @@ function lolMinute(i) {
 
 
 // ================================================================ matchup build (OP.GG)
-const BUILD = { key: null, data: null, opp: null, variant: "popular", err: null, loading: false, appliedKey: null };
+const BUILD = { key: null, data: null, opp: null, all: true, variant: "popular", err: null, loading: false, appliedKey: null };   // default: build against everyone
 const CD = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default";
 const cdPath = p => p ? CD + p.toLowerCase().replace("/lol-game-data/assets", "") : "";
 async function loadLolStatic() {
@@ -1956,9 +1992,14 @@ function riotConnect() {
   modal(`<h3>Riot 클라이언트 연결</h3>
     <p class="sub">클라이언트가 꺼져 있으면 켜고, 켜져 있으면 게임만 실행해요. Whip은 켜진 클라이언트를 자동으로 찾아 연결해요.</p>
     <div class="sub" style="margin:10px 0">${ok(status.riot, status.riot ? "Riot 연결됨" : "Riot 꺼짐")} ${ok(status.valorant, status.valorant ? "VALORANT 연결됨" : "VALORANT 꺼짐")} ${ok(status.league, status.league ? "League 연결됨" : "League 꺼짐")}</div>
-    <div class="row"><button class="btn" onclick="riotLaunch('')">Riot 클라이언트</button>
+    <div class="row"><button class="btn primary" onclick="riotLaunch('')">Riot 클라이언트</button>
       <button class="btn primary" onclick="riotLaunch('valorant')">VALORANT 실행</button>
-      <button class="btn primary" onclick="riotLaunch('league')">League 실행</button></div>`);
+      <button class="btn primary" onclick="riotLaunch('league')">League 실행</button>
+      <button class="btn" onclick="riotRestart()">다시 시작</button></div>`);
+}
+async function riotRestart() {
+  try { await api("/api/relay/launch", { restart: true, product: "none" }); toast("Riot 클라이언트를 다시 시작했어요. 잠시 후 자동으로 연결돼요"); $("#modal").classList.add("hidden"); }
+  catch (e) { toast("실패: " + e.message); }
 }
 async function riotLaunch(product) {
   try { await api("/api/riot/launch", { product }); toast("실행했어요. 잠시 후 자동으로 연결돼요"); $("#modal").classList.add("hidden"); }

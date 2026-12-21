@@ -462,7 +462,7 @@ main{padding-top:20px}
 .lstats div+div{border-left:1px solid #22262f}
 .lstats b{display:block;font-size:16px;font-weight:900;font-style:italic}.lstats small{font-size:9px;color:var(--dim);letter-spacing:1px}
 /* game start panel */
-.gs{margin-top:26px;border:1px solid var(--line);border-radius:20px;padding:20px 22px;background:linear-gradient(180deg,#14161c,#0f1116)}
+.gs{margin-top:64px;border:1px solid var(--line);border-radius:20px;padding:20px 22px;background:linear-gradient(180deg,#14161c,#0f1116)}
 .gs-head{display:flex;align-items:center;gap:12px}
 .gs-head h2{margin:0;font-size:22px}
 .gem{width:13px;height:13px;transform:rotate(45deg);background:var(--accent);border-radius:3px;box-shadow:0 0 12px var(--accent)}
@@ -1433,3 +1433,91 @@ input[type=range]:focus{outline:none}
 .met-row{display:flex;align-items:center;gap:6px;margin-top:8px;padding:6px 9px;border:1px solid #4a3d6a;background:#1b1830;color:#c9b8ff;font-size:12px}
 .met-row svg{width:12px;height:12px;flex:none}
 .gv-met{margin-top:3px;display:inline-block;font-size:10.5px;font-weight:700;color:#c9b8ff;background:#241f3d;border:1px solid #4a3d6a;border-radius:99px;padding:1px 8px}
+
+/* ---- agent select player rows: every row has the same height and column layout ---- */
+.teams.pg{grid-template-columns:1fr 1fr;gap:18px;padding-bottom:72px;align-items:start}
+@media (max-width:1100px){.teams.pg{grid-template-columns:1fr}}
+.teams.pg .team{display:flex;flex-direction:column;gap:8px;min-width:0}
+.teams.pg .team h3{display:flex;align-items:baseline;gap:10px;height:28px;margin:0 0 4px;font-size:15px}
+.pg-avg{font:600 12px var(--mono);color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+.pg-row{position:relative;display:grid;grid-template-columns:48px minmax(0,1fr) auto 180px 36px;gap:14px;align-items:center;height:68px;padding:0 16px;
+  background:var(--panel);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.pg-row.party1{box-shadow:inset 3px 0 0 var(--p1)}.pg-row.party2{box-shadow:inset 3px 0 0 var(--p2)}.pg-row.party3{box-shadow:inset 3px 0 0 var(--p3)}.pg-row.party4{box-shadow:inset 3px 0 0 var(--p4)}
+.pg-row.me{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 9%,var(--panel)),var(--panel) 70%);border-color:color-mix(in srgb,var(--accent) 35%,var(--line));box-shadow:inset 3px 0 0 var(--accent)}
+.pg-row.me.party1{box-shadow:inset 3px 0 0 var(--p1)}.pg-row.me.party2{box-shadow:inset 3px 0 0 var(--p2)}.pg-row.me.party3{box-shadow:inset 3px 0 0 var(--p3)}.pg-row.me.party4{box-shadow:inset 3px 0 0 var(--p4)}
+.pg-av{width:48px;height:48px;border:2px solid var(--line);border-radius:2px;background:var(--panel2);display:grid;place-items:center;overflow:hidden}
+.pg-av img{width:100%;height:100%;object-fit:cover;display:block}
+.pg-av svg{width:26px;height:26px;fill:var(--dim);opacity:.5}
+.pg-row.locked .pg-av{border-color:var(--ally)}
+.pg-row.picking .pg-av{animation:pgpulse 1.6s ease-in-out infinite}
+@keyframes pgpulse{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.pg-row.picking .pg-av{animation:none}}
+.pg-name{min-width:0}
+.pg-n{display:flex;align-items:baseline;gap:4px;min-width:0;font-size:17px;font-weight:700;line-height:1.25;white-space:nowrap}
+.pg-nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pg-tag{flex:none;color:var(--dim);font-weight:400;font-size:14px}
+.pg-dim{color:var(--dim);font-style:italic;font-weight:600}
+.pg-m{font-size:12px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-badges{display:flex;gap:6px;align-items:center}
+.pg-b{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:2px;font-size:11px;font-weight:800;white-space:nowrap;color:#111}
+.pg-b.p1{background:var(--p1)}.pg-b.p2{background:var(--p2)}.pg-b.p3{background:var(--p3)}.pg-b.p4{background:var(--p4)}
+.pg-b.lk{background:transparent;color:var(--ally);border:1px solid color-mix(in srgb,var(--ally) 55%,transparent)}
+.pg-rank{width:180px;min-width:0;text-align:right}
+.pg-rank .t{font:700 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-rank .s{font-size:11px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-ri{width:36px;height:36px;display:grid;place-items:center}
+.pg-ri img{width:36px;height:36px;display:block}
+.pg-ri span{width:30px;height:30px;border-radius:50%;background:var(--panel2);color:var(--dim);display:grid;place-items:center;font-weight:800}
+
+/* ---- LoL champion select rows: ally and enemy use the same row ---- */
+.cs-grid{align-items:start}
+.cs-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cs-col .sec-head{margin:0 0 4px;height:28px}
+.cs-row{position:relative;display:grid;grid-template-columns:48px minmax(0,1fr) 78px;gap:12px;align-items:center;height:68px;padding:0 14px;overflow:hidden;
+  border:1px solid var(--line);border-radius:2px;box-shadow:inset 3px 0 0 #5b8cff;
+  background:linear-gradient(90deg,#15171e 38%,rgba(21,23,30,.55)),var(--sp) 30% 20%/cover,#15171e}
+.cs-row.enemy{box-shadow:inset 3px 0 0 var(--enemy)}
+.cs-row.me{border-color:#6a2a38;box-shadow:inset 3px 0 0 var(--accent)}
+.cs-row .cs-ic{width:48px;height:48px;border:2px solid var(--line);border-radius:2px;object-fit:cover;display:block;background:#1f232d}
+.cs-row .cs-ic.q{display:grid;place-items:center;color:#888;font-weight:900;font-size:16px}
+.cs-row .cs-nm{min-width:0}
+.cs-row .cs-n{display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;line-height:1.25}
+.cs-row .cs-n b{font-size:16px;font-weight:800;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cs-row .cs-n small{flex:none;font-size:12px;color:var(--dim)}
+.cs-row .mi{flex:none;font-size:10px;font-weight:800;background:var(--enemy);padding:1px 6px;border-radius:2px;margin-left:4px;align-self:center}
+.cs-row .cs-s{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:12px;color:#c9ccd6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-row .cs-s span{color:#fff;overflow:hidden;text-overflow:ellipsis}.cs-row .cs-s .dim{color:var(--dim)}
+.cs-row .cs-pos{display:inline-flex;align-items:center;gap:0}
+.cs-row .cs-pos svg{width:13px;height:13px;margin-right:3px;stroke:currentColor;fill:none}
+.cs-row .cs-rk{text-align:right;min-width:0}
+.cs-row .cs-rk b{display:block;font:700 12px var(--mono);color:#c8aa6e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-row .cs-rk small{font-size:10px;color:var(--dim)}
+
+/* bigger champion-select cards */
+.cs-grid{grid-template-columns:420px minmax(0,1fr) 420px}
+@media (max-width:1500px){.cs-grid{grid-template-columns:380px minmax(0,1fr) 380px}}
+@media (max-width:1100px){.cs-grid{grid-template-columns:1fr}}
+.cs-col{gap:10px}
+.cs-row{grid-template-columns:64px minmax(0,1fr) 92px;gap:16px;height:92px;padding:0 18px}
+.cs-row .cs-ic{width:64px;height:64px}.cs-row .cs-ic.q{font-size:22px}
+.cs-row .cs-n b{font-size:20px}.cs-row .cs-n small{font-size:14px}.cs-row .mi{font-size:12px;padding:2px 8px}
+.cs-row .cs-s{font-size:15px;margin-top:5px;gap:8px}.cs-row .cs-pos svg{width:16px;height:16px}
+.cs-row .cs-rk b{font-size:14px}.cs-row .cs-rk small{font-size:12px}
+
+/* LoL scoreboard: both team tables use identical fixed columns so they line up */
+table.sb.lsb{table-layout:fixed;width:100%}
+table.sb.lsb th:nth-child(1){width:30%!important}
+table.sb.lsb th:nth-child(2){width:96px!important}
+table.sb.lsb th:nth-child(3){width:112px!important}
+table.sb.lsb th:nth-child(4){width:56px!important}
+table.sb.lsb th:nth-child(5){width:68px!important}
+table.sb.lsb th:nth-child(6){width:15%!important}
+table.sb.lsb th:nth-child(7){width:52px!important}
+table.sb.lsb th:nth-child(8){width:250px!important}
+table.sb.lsb td{overflow:hidden;text-overflow:ellipsis}
+table.sb.lsb td:nth-child(8){overflow:visible}
+
+/* minimap timer settings */
+.tm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 24px;margin:12px 0 8px}
+.tm-sl{display:grid;grid-template-columns:84px 1fr 52px;gap:10px;align-items:center;color:var(--dim);font-size:13px}
+.tm-sl b{color:var(--text);text-align:right;font:700 12px var(--mono)}

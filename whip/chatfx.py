@@ -314,9 +314,9 @@ class Player:
         self.next_at = 0.0
         self.last = 0.0
 
-    def start(self, room, mid, steps):
+    def start(self, room, mid, steps, kind="groupchat"):
         now = time.time()
-        self.cur = {"room": room, "id": mid, "steps": steps[1:]}
+        self.cur = {"room": room, "id": mid, "steps": steps[1:], "kind": kind}
         self.next_at = now + steps[0][1]
         self.last = now
 
@@ -332,7 +332,7 @@ class Player:
         text, delay = self.cur["steps"].pop(0)
         self.last = now
         self.next_at = now + delay
-        out = (self.cur["room"], self.cur["id"], text)
+        out = (self.cur["room"], self.cur["id"], text, self.cur.get("kind", "groupchat"))
         if not self.cur["steps"]:
             self.cur = None
         return out
