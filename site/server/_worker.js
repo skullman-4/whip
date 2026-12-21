@@ -188,6 +188,10 @@ async function webRoutes(path, req, env, body, url) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === "/robots.txt")
+      return new Response("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /account.html\n\nSitemap: https://whipgg.com/sitemap.xml\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+    if (url.pathname === "/sitemap.xml")
+      return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://whipgg.com/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>https://whipgg.com/privacy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n', { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
     let body = {};
     if (req.method === "POST") {
