@@ -305,7 +305,7 @@ h1{font-size:clamp(52px,5.4vw,84px)}
 .grp.all b{border-color:#8a90a0;color:#c9ccd6;background:rgba(255,255,255,.04)}
 .grp.all i{background:linear-gradient(90deg,#8a90a066,transparent)}
 .grid+.grp{margin-top:44px}
-.sc .oss{display:block;color:inherit;text-decoration:none;min-width:0}.sc .oss .n{font-size:clamp(18px,1.9vw,25px);line-height:1;height:35.2px;display:flex;align-items:center}.sc .oss .n{color:#fff;transition:color .2s}.sc .oss:hover .n{color:var(--accent-2)}.sc .oss:hover .l{color:#fff}
+.sc .oss{display:block;color:inherit;text-decoration:none;min-width:0}.sc .oss .n{gap:0}.sc .oss .n::before{content:"\200b";width:0;overflow:hidden}.sc .oss .n b{font-size:clamp(20px,3.1vw,40px);line-height:1.1}.sc .oss .n{color:#fff;transition:color .2s}.sc .oss:hover .n{color:var(--accent-2)}.sc .oss:hover .l{color:#fff}
 </style>
 </head>
 <body>
@@ -408,7 +408,7 @@ h1{font-size:clamp(52px,5.4vw,84px)}
   <div class="reveal" style="--d:0ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
     <span class="num">01</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7zM10.5 18h3"/></svg><h3>휴대폰 연결</h3><p>같은 Wi-Fi의 휴대폰에서 연결 코드를 입력해 볼 수 있어요.</p></div></div></div></div>
   <div class="reveal" style="--d:60ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
-    <span class="num">02</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4zM8 10.5h.01M12 10.5h.01M16 10.5h.01"/></svg><h3>채팅 애니메이션<span class="tag">베타 · 승인제</span></h3><p>채팅에 그림 애니메이션을 보내요. <a href="account.html" style="color:var(--accent)">Google 로그인 후 신청</a>해서 승인받으면 쓸 수 있어요.</p></div></div></div></div>
+    <span class="num">02</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4zM8 10.5h.01M12 10.5h.01M16 10.5h.01"/></svg><h3>채팅 애니메이션<span class="tag">베타</span></h3><p>채팅에 그림 애니메이션을 보내요. <a href="account.html" style="color:var(--accent)">Google 로그인 후 신청</a>해서 승인받으면 쓸 수 있어요.</p></div></div></div></div>
   <div class="reveal" style="--d:120ms"><div class="fc"><i class="br"></i><div class="box"><div class="in">
     <span class="num">03</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg><h3>자동 업데이트</h3><p>새 버전이 나오면 알림으로 알려 주거나, 설정에서 완전 자동으로 바꿀 수 있어요.</p></div></div></div></div>
 </div>
@@ -475,5 +475,15 @@ h1{font-size:clamp(52px,5.4vw,84px)}
 })();
 </script>
 <script src="i18n.js"></script>
+<script type="application/json" id="ui-edits-data">{"css":{"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > a:nth-child(2) > div:nth-child(1) > b:nth-child(1)":{"translate":"-4px -5px","font-size":"43px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(3) > div:nth-child(2)":{"translate":"-4px 0px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2)":{"translate":"-2px 0px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(4) > div:nth-child(2)":{"translate":"-2px 0px"}},"text":{}}</script>
+<script>
+/* user edits made with site/editor (desktop >= 900px only) */
+(function(){var d=document.getElementById("ui-edits-data");if(!d||/[?&]editing/.test(location.search))return;var m;try{m=JSON.parse(d.textContent)}catch(e){return}
+var s=m.css||{},css="";for(var k in s){var r="";for(var a in s[k])r+=a+":"+s[k][a]+" !important;";css+=k+"{"+r+"}"}
+if(css){var st=document.createElement("style");st.id="ui-edits-style";st.textContent="@media (min-width:900px){"+css+"}";document.head.appendChild(st)}
+var t=m.text||{};window.__uiTexts=function(){for(var k in t){var el;try{el=document.querySelector(k)}catch(e){}if(el)el.innerHTML=t[k]}};
+if(document.documentElement.lang==="ko")window.__uiTexts()})();
+</script>
+
 </body>
 </html>

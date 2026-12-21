@@ -122,7 +122,7 @@ t("같은 Wi-Fi의 휴대폰에서 연결 코드를 입력해 볼 수 있어요.
   "在同一 Wi-Fi 下的手机上输入连接码即可查看。",
   "同じ Wi-Fi 内のスマートフォンで接続コードを入力すると表示できます。",
   "Saisissez un code de connexion sur un téléphone connecté au même Wi-Fi pour tout voir dessus.")
-t("채팅 애니메이션베타 · 승인제","Chat animations<span class=\"tag\">Beta · Approval</span>","聊天动画<span class=\"tag\">测试版 · 需审核</span>","チャットアニメーション<span class=\"tag\">ベータ · 承認制</span>","Animations de chat<span class=\"tag\">Bêta · Sur validation</span>")
+t("채팅 애니메이션베타","Chat animations<span class=\"tag\">Beta</span>","聊天动画<span class=\"tag\">测试版</span>","チャットアニメーション<span class=\"tag\">ベータ</span>","Animations de chat<span class=\"tag\">Bêta</span>")
 t("채팅에 그림 애니메이션을 보내요. Google 로그인 후 신청해서 승인받으면 쓸 수 있어요.",
   "Send picture animations in chat. Sign in with Google and apply; once approved, you can use it.",
   "在聊天中发送图片动画。使用 Google 登录并申请，通过审核后即可使用。",

@@ -54,9 +54,11 @@
     var tt = lang === "ko" ? null : ATTR[title0]; document.title = tt ? tt[i] : title0;
     if (meta) { var d = lang === "ko" ? null : ATTR[desc0]; meta.setAttribute("content", d ? d[i] : desc0); }
     document.documentElement.lang = lang;
+    if (lang === "ko" && window.__uiTexts) window.__uiTexts();
     var sel = document.getElementById("langsel"); if (sel) sel.value = lang;
   }
   function pick() {
+    if (/[?&]editing/.test(location.search)) return "ko";
     var s = null; try { s = localStorage.getItem("whip-lang"); } catch (e) { }
     if (s && IDX[s] !== undefined || s === "ko") return s;
     var n = (navigator.language || "ko").toLowerCase().slice(0, 2);

@@ -9,3 +9,4 @@ whip/build.txt
 .env*
 *.pem
 *.key
+site/editor/backup/
