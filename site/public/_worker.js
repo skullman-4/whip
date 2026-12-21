@@ -126,7 +126,7 @@ async function ensureMessages(env) {
     "message TEXT NOT NULL, created INTEGER NOT NULL, ip_hash TEXT, done INTEGER NOT NULL DEFAULT 0)");
   messagesReady = true;
 }
-async function contact(env, req, body) {
+async function contact(env, req, body, ctx) {
   if (body.website) return json({ ok: true });                       // honeypot field: bots fill it in
   const message = String(body.message || "").trim().slice(0, 1500);
   const name = String(body.name || "").trim().slice(0, 60);
@@ -141,14 +141,24 @@ async function contact(env, req, body) {
   const total = await one(env, "SELECT COUNT(*) AS n FROM messages WHERE created > ?", now() - 86400);
   if (total && total.n >= 300) return fail("지금은 문의를 받을 수 없어요. 나중에 다시 시도해 주세요", 429);
   await run(env, "INSERT INTO messages (name, email, contact, message, created, ip_hash) VALUES (?, ?, ?, ?, ?, ?)", name, email, how, message, now(), ip);
+  if (env.DISCORD_WEBHOOK && /^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(env.DISCORD_WEBHOOK)) {
+    const clip = (v, n) => String(v || "-").replace(/@/g, "@\u200b").slice(0, n) || "-";
+    const send = fetch(env.DISCORD_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "whipgg 문의", allowed_mentions: { parse: [] },
+        embeds: [{ title: "새 문의", description: clip(message, 1800), color: 0xff4655,
+          fields: [{ name: "이름", value: clip(name, 60), inline: true }, { name: "이메일", value: clip(email, 120), inline: true },
+                   { name: "연락 방법", value: clip(how, 120), inline: true }] }] })
+    }).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(send); else await send;
+  }
   return json({ ok: true });
 }
 
 // ---------------------------------------------------------------- routes used by the website (cookie)
-async function webRoutes(path, req, env, body, url) {
+async function webRoutes(path, req, env, body, url, ctx) {
   if (path === "/api/config") return json({ clientId: env.GOOGLE_CLIENT_ID || "" });
   if (req.method === "POST" && req.headers.get("origin") !== url.origin) return fail("bad origin", 403);
-  if (path === "/api/contact" && req.method === "POST") return contact(env, req, body);
+  if (path === "/api/contact" && req.method === "POST") return contact(env, req, body, ctx);
 
   if (path === "/api/login" && req.method === "POST") {
     const g = await googleUser(body.credential, env.GOOGLE_CLIENT_ID);
@@ -223,7 +233,7 @@ async function webRoutes(path, req, env, body, url) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === "/robots.txt")
       return new Response("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /account.html\n\nSitemap: https://whipgg.com/sitemap.xml\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
@@ -238,7 +248,7 @@ export default {
     }
     try {
       if (url.pathname.startsWith("/api/app/")) return req.method === "POST" ? await appRoutes(url.pathname, req, env, body) : fail("not found", 404);
-      return await webRoutes(url.pathname, req, env, body, url);
+      return await webRoutes(url.pathname, req, env, body, url, ctx);
     } catch (e) {
       console.log("error", url.pathname, e.message);
       if (e.dns) return fail("서버의 DNS 설정 오류예요. 개발자에게 알려 주세요 (" + e.message + ")", 424);
