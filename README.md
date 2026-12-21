@@ -1,5 +1,38 @@
 # Whip
 
+A local companion for **VALORANT** and **League of Legends**. A small server (Python standard library only) runs on your own PC, connects to the Riot client's local API, and you view everything in your browser at `http://localhost:7373`.
+
+- Download and info: https://whipgg.com
+- License: [MIT](LICENSE)
+- 한국어 설명은 [아래](#한국어)에 있습니다.
+
+## Layout
+| Folder | Contents |
+|---|---|
+| [`whip/`](whip) | The app itself (Python server, overlay, web UI). See [whip/README.md](whip/README.md) for how to run it |
+| [`site/`](site) | The whipgg.com landing page (with language selector), account page, Cloudflare Pages worker (`site/server`), and installer build (`build.py`, `installer.iss`) |
+
+## Features
+- **VALORANT:** agent select and in-game info (both teams' ranks, recent form), instalock, smurf alert, party and rematch history, stats and match analysis, shop and skins, match result card, map callouts
+- **League of Legends:** champion select and matchup builds (OP.GG), auto accept / ban / pick, queue controls, live game view, rematch history, profile
+- **Common:** phone link, chat animations (approval-based), auto update
+
+## Build
+`python site/build.py` creates `whip/build.txt`, `site/public/whip-app.zip` and `site/public/version.json`, and builds the installer if Inno Setup (`ISCC`) is available. These build outputs are not kept in the repository.
+
+## Server (whipgg.com)
+`site/server/_worker.js` is a Cloudflare Pages worker. There are no secrets in the code; they come from environment variables: `GOOGLE_CLIENT_ID`, `ADMIN_EMAIL`, `CF_ZONE_ID`, `BASE_DOMAIN`, and the secret `CF_TOKEN`. The database schema is `site/server/schema.sql`.
+
+## Disclaimer
+- This is an unofficial project and is not affiliated with Riot Games. VALORANT and League of Legends are trademarks of Riot Games.
+- Instalock, auto ban/pick, auto accept, enemy info display and chat animations may violate Riot's terms and could lead to penalties (including account suspension). You use them at your own risk. All automation features are off by default.
+
+---
+
+<a id="한국어"></a>
+
+## 한국어
+
 VALORANT · 리그 오브 레전드용 로컬 보조 프로그램입니다. 내 PC에서만 동작하는 작은 서버(Python 표준 라이브러리만 사용)가 Riot 클라이언트의 로컬 API에 연결하고, 화면은 브라우저(`http://localhost:7373`)에서 봅니다.
 
 - 다운로드와 소개: https://whipgg.com

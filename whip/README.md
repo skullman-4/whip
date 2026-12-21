@@ -1,4 +1,51 @@
-# Whip
+# Whip (app)
+
+A local companion for VALORANT and League of Legends. It uses only the Python standard library, and the UI runs in your browser at `http://localhost:7373`. (한국어 설명은 [아래](#한국어))
+
+## Run
+```
+run.bat
+```
+If Python (3.10+) is missing, the first launch asks and installs it from the official python.org installer (`ensure_python.ps1`). Or run `python server.py` (`--no-browser` to stop the browser from opening, env var `WHIP_PORT` to change the port).
+
+### Auto-start with administrator rights (optional)
+If VALORANT runs as administrator, a normal-privilege program cannot read keys on top of it, so the overlay hotkey won't work. Run `install.bat` once (one UAC prompt) and Whip is registered as a Windows scheduled task that **starts with administrator rights at every login**, without asking again. `run.bat` also launches through this task. Use `uninstall.bat` to undo it.
+
+You need to be signed in to the Riot Client to connect. Settings, presets and logs are stored in `%LOCALAPPDATA%\Whip\`.
+
+## Features
+| Area | What it does |
+|---|---|
+| VALORANT live | Lobby (party ranks, mode select, start/cancel queue), agent select (pick/lock, dodge, your team's ranks), in-game (all 10 players' rank, peak rank, RR, level, party, Vandal skin, smurf alert, rematch history) |
+| Stats | Last 10 matches, RR changes, detailed analysis on click (grade, ACS, ADR, HS%, first kills/deaths, round flow, scoreboard) |
+| Shop | Balance, bundles, daily shop, night market |
+| Skins | Current loadout, save/apply/delete presets |
+| League of Legends | Lobby and queue, champion select with matchup builds, auto accept/ban/pick presets per lane, live game view, rematch history, profile |
+| In-game overlay | Your team's ranks during agent select, a 10-player table while holding Tab (configurable), post-match result card. Only visible in borderless or windowed mode, click-through. Preview with `overlay.py --demo table|pregame|post` |
+| Automation | VALORANT instalock (priority, delay, select-only/lock), LoL auto accept / ban / pick (per-lane lists) |
+
+## Warning
+Instalock, auto pick/ban, auto accept and enemy info display may violate Riot's terms and could lead to penalties. All automation features are off by default.
+
+## Security
+- Listens only on `127.0.0.1` (not reachable from other devices on your network).
+- Host header check (blocks DNS rebinding); POST only accepts JSON from its own origin (blocks CSRF).
+- No telemetry. The installed app checks whipgg.com for new versions (choose notify-then-update or fully automatic in settings; SHA-256 verified). External connections: Riot servers, valorant-api.com, Community Dragon, Data Dragon, OP.GG. If you turn on translation, chat text goes to Google Translate; if you connect chat animations (an account approved on whipgg.com), it also connects to whipgg.com and Let's Encrypt.
+
+## Structure
+- `server.py` – HTTP server and routes
+- `valorant.py` – Riot Client local auth, PVP API (ranks, matches, shop, loadout, party)
+- `league.py` – LCU + Live Client Data API
+- `league_match.py`, `encounters.py`, `opgg.py` – LoL post-game analysis, rematch memory, OP.GG builds
+- `automation.py` – instalock, LoL automation threads, settings storage
+- `updater.py` – self-update
+- `web/` – UI (index.html, app.js, style.css)
+
+---
+
+<a id="한국어"></a>
+
+## 한국어
 
 VALORANT · 리그 오브 레전드용 로컬 보조 프로그램. Python 기본 라이브러리만 사용하고, 화면은 브라우저(`http://localhost:7373`)에서 봅니다.
 
