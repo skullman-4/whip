@@ -141,7 +141,9 @@ class LeagueAuto(threading.Thread):
             self.handled.clear()
 
     def auto_build(self):
-        """Once my champion is locked: fetch the OP.GG matchup build and apply runes, spells and item set."""
+        """Once my champion is locked: fetch the OP.GG build against everyone ("vs 전체") and apply runes,
+        spells and item set. No need to wait for the enemy picks; falls back to the matchup build if the
+        general build is unavailable."""
         s = self.lol.champ_select()
         if not s:
             return
@@ -149,19 +151,25 @@ class LeagueAuto(threading.Thread):
         champ = me.get("championId")
         if not champ:
             return
-        opp, pos = self.lol.guess_opponent(s)
-        if not opp or not pos:
+        pos = (me.get("assignedPosition") or "").lower() or None
+        opp = None
+        if not pos:
+            opp, pos = self.lol.guess_opponent(s)
+        if not pos:
             return
-        key = ("build", s.get("gameId"), champ, opp)
+        key = ("build", s.get("gameId"), champ)
         if key in self.handled:
             return
         self.handled.add(key)
         try:
             import opgg
             try:
-                b = opgg.matchup(champ, opp, pos)
-            except Exception:                       # no head-to-head data: use the build against everyone
                 b = opgg.overall(champ, pos)
+            except Exception:                       # no general data: head-to-head if an opponent is known
+                opp = opp or self.lol.guess_opponent(s)[0]
+                if not opp:
+                    raise
+                b = opgg.matchup(champ, opp, pos)
             done = self.lol.apply_build(champ, b["popular"], "%s vs %s" % (b.get("me") or "", b.get("opponent") or ""))
             event("league", "빌드 자동 적용: %s vs %s (%s)" % (b.get("me"), b.get("opponent"), ", ".join(done) or "변경 없음"))
         except Exception as e:
@@ -192,6 +200,26 @@ class LeagueAuto(threading.Thread):
         bans = s.get("bans") or {}
         unavailable.update(bans.get("myTeamBans") or [])
         unavailable.update(bans.get("theirTeamBans") or [])
+
+        # pre-pick: hover my preferred champion on my own pick slot while the bans / other picks are still going
+        if cfg.get("autoPick"):
+            wanted_pick = list(mine.get("pick") or []) + list(fallback.get("pick") or [])
+            for group in s.get("actions") or []:
+                for a in group:
+                    if (a.get("actorCellId") != me_cell or a.get("type") != "pick" or a.get("completed")
+                            or a.get("isInProgress")):
+                        continue
+                    cur = a.get("championId") or 0
+                    allowed = self.lol.pickable()
+                    pre = next((c for c in wanted_pick if c not in unavailable and (not allowed or c in allowed)), None)
+                    if not pre or cur == pre or ("hover", s.get("gameId"), a["id"], pre) in self.handled:
+                        continue
+                    self.handled.add(("hover", s.get("gameId"), a["id"], pre))
+                    try:
+                        self.lol.act(a["id"], pre, False)
+                        event("league", "미리 픽(호버) %d (%s)" % (pre, role))
+                    except HttpError as e:
+                        event("league", "미리 픽 %d 실패: %s" % (pre, e.status))
 
         for group in s.get("actions") or []:
             for a in group:

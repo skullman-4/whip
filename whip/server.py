@@ -199,7 +199,7 @@ def status():
     return out
 
 
-DEFAULT_TIMERS = {"enabled": True, "size": 0.27, "x": 0.0, "y": 0.0, "font": 1.0, "left": False}
+DEFAULT_TIMERS = {"enabled": True, "size": 0.27, "x": 0.0, "y": 0.0, "font": 1.0, "left": False, "key": "F8", "auto": True}
 config.data["lol"].setdefault("timers", dict(DEFAULT_TIMERS))
 lol_timer_preview = {"until": 0}
 
@@ -237,10 +237,12 @@ def set_config(body):
         tm = lc.get("timers")
         if isinstance(tm, dict):
             t = cur.setdefault("timers", dict(DEFAULT_TIMERS))
-            for k in ("enabled", "left"):
+            for k in ("enabled", "left", "auto", "estimate", "alive"):
                 if k in tm:
                     t[k] = bool(tm[k])
-            for k, lo, hi in (("size", 0.1, 0.5), ("x", 0.0, 0.3), ("y", 0.0, 0.3), ("font", 0.6, 2.0)):
+            if tm.get("key") in ("F6", "F7", "F8", "F9", "INSERT", "HOME", "PAGEUP"):
+                t["key"] = tm["key"]
+            for k, lo, hi in (("size", 0.1, 0.5), ("x", -0.1, 0.3), ("y", -0.1, 0.3), ("font", 0.6, 2.0), ("adj", 0.7, 1.4)):
                 if k in tm:
                     t[k] = min(hi, max(lo, float(tm[k] or 0)))
         if isinstance(lc.get("roles"), dict):

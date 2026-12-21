@@ -1521,3 +1521,5 @@ table.sb.lsb td:nth-child(8){overflow:visible}
 .tm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 24px;margin:12px 0 8px}
 .tm-sl{display:grid;grid-template-columns:84px 1fr 52px;gap:10px;align-items:center;color:var(--dim);font-size:13px}
 .tm-sl b{color:var(--text);text-align:right;font:700 12px var(--mono)}
+
+.tm-key{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px}

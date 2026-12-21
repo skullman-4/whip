@@ -5,8 +5,9 @@ It draws countdowns on the minimap: first spawn of every jungle camp, and Dragon
 (first spawn, then respawn after the kill). It only reads Riot's official in-game data on
 https://127.0.0.1:2999 (Live Client Data) and never touches game memory or sends input.
 
-The Live Client Data has no event for normal jungle camps, so they are only counted down until their
-first spawn; epic monsters use their kill events.
+The Live Client Data has no event for normal jungle camps, so they are counted down until their first
+spawn, then as a small dot (assumed up) until you check a camp and press the mark key (default F8) with the mouse over a camp you just cleared.
+Epic monsters use their kill events.
 
   python lol_overlay.py <port> <server-pid>
   python lol_overlay.py --demo          preview with a fake clock
@@ -15,6 +16,7 @@ import ctypes
 import ctypes.wintypes as wt
 import json
 import os
+import re
 import ssl
 import sys
 import threading
@@ -44,15 +46,20 @@ user32.GetWindowLongW.restype = ctypes.c_long
 user32.SetWindowLongW.argtypes = [wt.HWND, ctypes.c_int, ctypes.c_long]
 user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
 user32.GetParent.restype = wt.HWND
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
 kernel32.OpenProcess.restype = wt.HANDLE
 
 # ---- game constants (seconds). These change with patches; edit here if Riot changes them.
 CAMP_FIRST = {"blue": 90, "gromp": 102, "wolves": 90, "raptors": 90, "red": 90, "krugs": 102}
-SCUTTLE_FIRST = 195
+SCUTTLE_FIRST = 175          # 2:55
+CAMP_RESPAWN = {"blue": 300, "red": 300, "gromp": 135, "wolves": 135, "raptors": 135, "krugs": 135}
+SCUTTLE_RESPAWN = 150
+KEYS = {"F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78, "INSERT": 0x2D, "HOME": 0x24, "PAGEUP": 0x21}
+MARK_RADIUS = 0.045          # of the minimap size: how close the cursor must be to a camp
 EPIC = {                      # name: (first spawn, respawn after kill)
     "dragon": (300, 300),
     "baron": (1200, 360),
-    "herald": (960, None),    # does not come back
+    "herald": (900, None),    # spawns 15:00, does not come back
 }
 ELDER_RESPAWN = 360
 # ---- positions in game units, blue (Order) side; the red side is the mirror image
@@ -61,7 +68,8 @@ CAMP_POS = {"blue": (3822, 7902), "gromp": (2288, 8448), "wolves": (3780, 6444),
 SCUTTLE_POS = [(4400, 9600), (10470, 5270)]
 DRAGON_POS = (9866, 4414)
 BARON_POS = (5007, 10471)
-COLORS = {"camp": "#f2f2f2", "scuttle": "#7ce0c8", "dragon": "#ffb347", "baron": "#c58bff", "herald": "#ff7aa8"}
+COLORS = {"camp": "#f2f2f2", "scuttle": "#7ce0c8", "dragon": "#ffb347", "baron": "#c58bff", "herald": "#ff7aa8",
+          "camp~": "#a9aebd", "scuttle~": "#6fa89c"}
 
 
 def proc_name(hwnd):
@@ -78,6 +86,37 @@ def proc_name(hwnd):
         return ""
     finally:
         kernel32.CloseHandle(h)
+
+
+def proc_path(hwnd):
+    pid = wt.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = kernel32.OpenProcess(0x1000, False, pid.value)
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(1040)
+        size = wt.DWORD(1040)
+        return buf.value if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
+    finally:
+        kernel32.CloseHandle(h)
+
+
+MINIMAP_BASE = 0.18          # minimap side as a fraction of the window height at MinimapScale 1.0 (HUD scale 1.0)
+
+
+def read_game_cfg(exe_path):
+    """Minimap settings from League's own Config/game.cfg: {"scale": float, "flip": bool}, or None."""
+    try:
+        cfg = os.path.join(os.path.dirname(os.path.dirname(exe_path)), "Config", "game.cfg")
+        with open(cfg, encoding="utf-8", errors="ignore") as f:
+            t = f.read()
+        def val(k, d):
+            m = re.search(r"(?im)^%s=([-0-9.]+)" % k, t)
+            return float(m.group(1)) if m else d
+        return {"scale": val("MinimapScale", 1.0) * val("GlobalScale", 1.0), "flip": val("FlipMiniMap", 0) >= 1}
+    except OSError:
+        return None
 
 
 def client_rect(hwnd):
@@ -109,7 +148,7 @@ class Data:
 
     def __init__(self, port, demo=False):
         self.port, self.demo = port, demo
-        self.cfg = {"enabled": True, "size": 0.27, "x": 0.0, "y": 0.0, "font": 1.0, "left": False}
+        self.cfg = {"enabled": True, "size": 0.27, "x": 0.0, "y": 0.0, "font": 1.0, "left": False, "key": "F8", "auto": True, "estimate": False, "alive": True, "adj": 1.0}
         self.preview = 0.0
         self.clock = None            # (game time, wall time when read)
         self.kills = []              # [(kind, event time, team or None, dragon type)]
@@ -123,12 +162,21 @@ class Data:
             threading.Thread(target=self.run_cfg, daemon=True).start()
             threading.Thread(target=self.run_game, daemon=True).start()
 
+    def save_cfg(self):
+        try:
+            body = {"lol": {"timers": {k: self.cfg[k] for k in ("x", "y", "adj")}}}
+            req = urllib.request.Request("http://127.0.0.1:%d/api/config" % self.port, data=json.dumps(body).encode(), method="POST",
+                                         headers={"Host": "localhost:%d" % self.port, "Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=3).read()
+        except Exception:
+            pass
+
     def get_cfg(self):
         try:
             with urllib.request.urlopen("http://127.0.0.1:%d/api/config" % self.port, timeout=3) as r:
                 j = json.load(r)
             t = (j.get("lol") or {}).get("timers") or {}
-            self.cfg.update({k: t[k] for k in ("enabled", "size", "x", "y", "font", "left") if k in t})
+            self.cfg.update({k: t[k] for k in ("enabled", "size", "x", "y", "font", "left", "key", "auto", "estimate", "alive", "adj") if k in t})
             self.preview = float(j.get("lolTimersPreview") or 0)
         except Exception:
             pass
@@ -154,18 +202,21 @@ class Data:
                 self.clock = (float(st.get("gameTime") or 0), time.time())
                 self.in_game = True
                 if n % 3 == 0:
-                    ev = (self.live("eventlist") or {}).get("Events") or []
-                    if not self.teams or n % 30 == 0:
-                        for p in self.live("playerlist") or []:
-                            for nm in (p.get("riotId"), p.get("summonerName"), p.get("riotIdGameName")):
-                                if nm:
-                                    self.teams[nm] = p.get("team")
-                    kills = []
-                    for e in ev:
-                        k = {"DragonKill": "dragon", "BaronKill": "baron", "HeraldKill": "herald"}.get(e.get("EventName"))
-                        if k:
-                            kills.append((k, float(e.get("EventTime") or 0), self.teams.get(e.get("KillerName")), e.get("DragonType")))
-                    self.kills = kills
+                    try:                       # the kill list is optional: the clock alone already gives the first-spawn timers
+                        ev = (self.live("eventdata") or {}).get("Events") or []
+                        if not self.teams or n % 30 == 0:
+                            for p in self.live("playerlist") or []:
+                                for nm in (p.get("riotId"), p.get("summonerName"), p.get("riotIdGameName")):
+                                    if nm:
+                                        self.teams[nm] = p.get("team")
+                        kills = []
+                        for e in ev:
+                            k = {"DragonKill": "dragon", "BaronKill": "baron", "HeraldKill": "herald"}.get(e.get("EventName"))
+                            if k:
+                                kills.append((k, float(e.get("EventTime") or 0), self.teams.get(e.get("KillerName")), e.get("DragonType")))
+                        self.kills = kills
+                    except Exception:
+                        pass
                 n += 1
             except Exception:
                 self.in_game = False
@@ -185,6 +236,8 @@ def epic_timers(kills, now):
     for kind, (first, respawn) in EPIC.items():
         ks = sorted(k for k in kills if k[0] == kind)
         if not ks:
+            if kind == "baron" and not any(k[0] == "herald" for k in kills):
+                continue                              # Baron's countdown only shows once the Herald has been killed
             if now < first:
                 out.append((kind, first - now))
             continue
@@ -207,17 +260,36 @@ def epic_timers(kills, now):
     return out
 
 
-def all_timers(now, kills):
-    """[(kind, (x, y) in game units, seconds left)]"""
+def camp_list():
+    """[(id, kind, (x, y) in game units, first spawn, respawn)] for every normal camp on both sides."""
     out = []
     for name, first in CAMP_FIRST.items():
+        x, y = CAMP_POS[name]
+        out.append((name + "-o", "camp", (x, y), first, CAMP_RESPAWN[name]))
+        out.append((name + "-c", "camp", (MAP - x, MAP - y), first, CAMP_RESPAWN[name]))
+    for i, p in enumerate(SCUTTLE_POS):
+        out.append(("scuttle-%d" % i, "scuttle", p, SCUTTLE_FIRST, SCUTTLE_RESPAWN))
+    return out
+
+
+def all_timers(now, kills, marks=None, estimate=False, alive=True):
+    """[(kind, (x, y) in game units, seconds left)]. marks: {camp id: game time it comes back} set by the player.
+    After the first spawn a camp is shown as a small dot ("camp!") = assumed up, until the player marks it.
+    With estimate on instead, camps nobody marked keep a guessed cycle (kind "camp~", "scuttle~")."""
+    marks = marks or {}
+    out = []
+    for cid, kind, pos, first, respawn in camp_list():
+        mk = marks.get(cid, 0)
         if now < first:
-            x, y = CAMP_POS[name]
-            out.append(("camp", (x, y), first - now))
-            out.append(("camp", (MAP - x, MAP - y), first - now))
-    if now < SCUTTLE_FIRST:
-        for p in SCUTTLE_POS:
-            out.append(("scuttle", p, SCUTTLE_FIRST - now))
+            out.append((kind, pos, first - now))
+        elif mk > now:
+            out.append((kind, pos, mk - now))
+        elif estimate:
+            base = max(first, mk)
+            n = int((now - base) // respawn) + 1
+            out.append((kind + "~", pos, base + n * respawn - now))
+        elif alive:
+            out.append((kind + "!", pos, 0))             # assumed up until you check it and press the mark key
     for kind, left in epic_timers(kills, now):
         out.append((kind, DRAGON_POS if kind == "dragon" else BARON_POS, left))
     return out
@@ -245,10 +317,19 @@ class Overlay:
         self.game_hwnd = None
         self.fg_ok = False
         self.last_fg = self.last_top = self.last_beat = self.last_parent = 0
+        self.marks = {}               # camp id -> game time it respawns (you press the hotkey on a camp you just cleared)
+        self.toast = ("", 0.0)
+        self.key_was = False
+        self.last_gt = 0.0
+        self.gamecfg = None
+        self.gamecfg_at = 0.0
+        self.local_preview = 0.0
+        self.save_due = 0
         if demo:
             self.place((80, 60, 1600, 900))
             self.demo_t0 = time.time()
         self.tick()
+        self.poll_key()
 
     def place(self, rect):
         if rect != self.geom:
@@ -281,8 +362,12 @@ class Overlay:
                 fg = user32.GetForegroundWindow()
                 if fg and fg != self.game_hwnd:
                     self.game_hwnd = fg if proc_name(fg) == GAME_EXE else None
+                    self.gamecfg_at = 0.0
                 self.fg_ok = bool(fg) and fg == self.game_hwnd
                 self.d.want_game = self.fg_ok
+                if self.fg_ok and now - self.gamecfg_at > 5:       # the player may change the minimap size in game
+                    self.gamecfg_at = now
+                    self.gamecfg = read_game_cfg(proc_path(self.game_hwnd))
                 if self.fg_ok:
                     self.place(client_rect(fg))
                 if self.fg_ok and now - self.last_top > 1:
@@ -295,10 +380,79 @@ class Overlay:
             self._err = repr(e)[:160]
         self.root.after(100, self.tick)
 
+    def poll_key(self):
+        """Read-only: is the mark key held? (GetAsyncKeyState; nothing is sent to the game)"""
+        try:
+            vk = KEYS.get(str(self.d.cfg.get("key", "F8")).upper(), 0x77)
+            down = bool(user32.GetAsyncKeyState(vk) & 0x8000)
+            if down and not self.key_was and (self.fg_ok or self.demo):
+                self.mark_camp()
+            self.key_was = down
+            self.nudge()
+        except tk.TclError:
+            return
+        except Exception as e:
+            self._err = repr(e)[:160]
+        self.root.after(25, self.poll_key)
+
+    NUDGE = {0x64: ("x", 1), 0x66: ("x", -1), 0x68: ("y", 1), 0x62: ("y", -1), 0x6B: ("adj", 1), 0x6D: ("adj", -1)}   # numpad 4 6 8 2 + -
+
+    def nudge(self):
+        """Numpad 4/6/8/2 move the minimap frame, + / - resize it, 0 resets. Only while the preview frame is shown."""
+        now = time.time()
+        if not (self.fg_ok or self.demo) or not (self.d.preview > now or self.local_preview > now or self.demo):
+            return
+        c = self.d.cfg
+        changed = False
+        for vk, (k, sgn) in self.NUDGE.items():
+            if user32.GetAsyncKeyState(vk) & 0x8000:
+                if k == "adj":
+                    c["adj"] = min(1.4, max(0.7, float(c.get("adj", 1.0)) * (1 + 0.0008 * sgn)))
+                else:
+                    c[k] = min(0.3, max(-0.1, float(c.get(k, 0.0)) + 0.0004 * sgn))
+                changed = True
+        if user32.GetAsyncKeyState(0x60) & 0x8000:           # numpad 0: back to the automatic position
+            c["x"], c["y"], c["adj"] = 0.0, 0.0, 1.0
+            changed = True
+        if changed:
+            self.local_preview = now + 20
+            self.save_due = now + 0.6
+        elif getattr(self, "save_due", 0) and now > self.save_due:
+            self.save_due = 0
+            threading.Thread(target=self.d.save_cfg, daemon=True).start()
+
+    def mark_camp(self):
+        if not self.geom or not self.d.cfg.get("enabled", True):
+            return
+        gt = (time.time() - self.demo_t0) % 400 if self.demo else self.d.now()
+        if gt is None:
+            return
+        W, H = self.geom[2], self.geom[3]
+        pt = wt.POINT()
+        user32.GetCursorPos(ctypes.byref(pt))
+        cx, cy = pt.x - self.geom[0], pt.y - self.geom[1]
+        mx, my, ms = self.minimap(W, H)
+        best, bd = None, MARK_RADIUS * ms
+        for cid, kind, (gx, gy), first, respawn in camp_list():
+            px, py = mx + gx / MAP * ms, my + (1 - gy / MAP) * ms
+            dd = ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
+            if dd < bd:
+                best, bd = (cid, respawn), dd
+        if best:
+            self.marks[best[0]] = gt + best[1]
+            self.toast = ("타이머 시작 %s" % fmt(best[1]), time.time() + 1.5)
+        else:
+            self.toast = ("미니맵의 캠프 위에 마우스를 두고 누르세요", time.time() + 2.0)
+        self.toast_pos = (cx, cy)
+
     def minimap(self, W, H):
         c = self.d.cfg
-        size = c["size"] * H
-        x = c["x"] * W if c.get("left") else W - size - c["x"] * W
+        g = self.gamecfg if c.get("auto", True) else None
+        if g:                                    # taken from the game's own settings
+            size, left = MINIMAP_BASE * g["scale"] * H * float(c.get("adj", 1.0)), g["flip"]
+        else:
+            size, left = c["size"] * H, bool(c.get("left"))
+        x = c["x"] * W if left else W - size - c["x"] * W
         y = H - size - c["y"] * H
         return x, y, size
 
@@ -309,7 +463,7 @@ class Overlay:
         if not self.geom or not d.cfg.get("enabled", True):
             return
         W, H = self.geom[2], self.geom[3]
-        previewing = d.preview > now
+        previewing = d.preview > now or self.local_preview > now
         if self.demo:
             gt, kills = (now - self.demo_t0) % 400, []
         elif previewing:
@@ -318,20 +472,43 @@ class Overlay:
             gt, kills = d.now(), d.kills
         else:
             return
+        if gt < self.last_gt - 5:                    # a new game started
+            self.marks = {}
+        self.last_gt = gt
         mx, my, ms = self.minimap(W, H)
         if previewing or self.demo:
             c.create_rectangle(mx, my, mx + ms, my + ms, outline="#ffcd3c", width=2, dash=(6, 4))
             c.create_text(mx + 6, my - 12, anchor="w", fill="#ffcd3c", font=(FONT, int(10 * d.cfg.get("font", 1) + 2), "bold"),
-                          text="미니맵 위치 · 설정에서 크기와 위치를 맞추세요")
-        fs = max(8, int(H * 0.0115 * float(d.cfg.get("font", 1.0))))
-        for kind, (gx, gy), left in all_timers(gt, kills):
-            px, py = mx + gx / MAP * ms, my + (1 - gy / MAP) * ms
+                          text="숫자패드 4·6·8·2 = 이동, + / - = 크기, 0 = 처음 위치")
+            for lx, ly in ((DRAGON_POS), (BARON_POS), (500, 500), (MAP - 500, MAP - 500)):      # landmarks: dragon, baron, both fountains
+                qx, qy = mx + lx / MAP * ms, my + (1 - ly / MAP) * ms
+                c.create_line(qx - 7, qy, qx + 7, qy, fill="#ffcd3c", width=2)
+                c.create_line(qx, qy - 7, qx, qy + 7, fill="#ffcd3c", width=2)
+        g = self.gamecfg if d.cfg.get("auto", True) else None
+        fs = max(8, int(H * 0.0067 * (g["scale"] if g else 1.5) * float(d.cfg.get("font", 1.0))))
+        font = (FONT, fs, "bold")
+        NAMES = {"dragon": "용", "baron": "바론", "herald": "전령"}
+        slots = {}                                  # Baron and Herald share one pit: stack their labels
+        for kind, (gx, gy), left in all_timers(gt, kills, self.marks, d.cfg.get("estimate", False), d.cfg.get("alive", True)):
+            key = (round(gx / 400), round(gy / 400))
+            n = slots.get(key, 0)
+            slots[key] = n + 1
+            px, py = mx + gx / MAP * ms, my + (1 - gy / MAP) * ms + n * fs * 1.5
             col = COLORS.get(kind, "#fff")
-            txt = fmt(left)
-            font = (FONT, fs, "bold")
-            for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1), (0, 2), (2, 0), (-2, 0), (0, -2)):
+            if kind.endswith("!"):                    # "spawned": just a small dot so the minimap stays readable
+                r = max(3, fs * 0.3)
+                c.create_oval(px - r - 1, py - r - 1, px + r + 1, py + r + 1, fill="#000000", outline="")
+                c.create_oval(px - r, py - r, px + r, py + r, fill=COLORS.get(kind[:-1], "#fff"), outline="")
+                continue
+            txt = ("%s %s" % (NAMES[kind], fmt(left))) if kind in NAMES else (("~" + fmt(left)) if kind.endswith("~") else fmt(left))
+            for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1), (0, 1), (1, 0), (-1, 0), (0, -1)):
                 c.create_text(px + dx, py + dy, text=txt, fill="#000000", font=font)
             c.create_text(px, py, text=txt, fill=col, font=font)
+        if self.toast[1] > now and getattr(self, "toast_pos", None):
+            tx, ty = self.toast_pos
+            for dx, dy in ((-1, -1), (1, 1), (-1, 1), (1, -1)):
+                c.create_text(tx + dx, ty - 24 + dy, text=self.toast[0], fill="#000", font=(FONT, fs, "bold"))
+            c.create_text(tx, ty - 24, text=self.toast[0], fill="#ffcd3c", font=(FONT, fs, "bold"))
 
 
 def main():
