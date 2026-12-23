@@ -187,22 +187,27 @@ class LeagueAuto(threading.Thread):
             if act is None or (act.get("completed") and act.get("championId") == p["champ"]):
                 self.acts_sent.pop(key, None)
                 continue
-            if time.time() - p["t"] < 2.0 or not act.get("isInProgress"):
+            if time.time() - p["t"] < 1.5 or not act.get("isInProgress"):
                 continue
             label = "밴" if p["type"] == "ban" else "픽"
             event("league", "%s %d 반영 안 됨 (시도 %d) 상태: completed=%s champ=%s" % (label, p["champ"], p["tries"], act.get("completed"), act.get("championId")))
-            if p["tries"] >= 3:
+            if p["tries"] >= 8:
+                log("act gave up: timer=%s actions=%s" % (s.get("timer"), s.get("actions")))
                 self.acts_sent.pop(key, None)
                 continue
             p["tries"] += 1
             p["t"] = time.time()
             try:
-                r1 = self.lol.act(key[1], p["champ"], False)
-                r2 = self.lol.req("POST", "/lol-champ-select/v1/session/actions/%d/complete" % key[1], {"championId": p["champ"], "completed": True})
-                event("league", "%s %d 다시 확정 요청 (응답 %r / %r) 단계=%s 타이머=%s" % (label, p["champ"], str(r1)[:80], str(r2)[:80],
-                      (s.get("timer") or {}).get("phase"), (s.get("timer") or {}).get("adjustedTimeLeftInPhase")))
+                self._lock_in(key[1], p["champ"])
+                event("league", "%s %d 다시 확정 요청" % (label, p["champ"]))
             except HttpError as e:
-                event("league", "%s %d 다시 확정 실패: %s" % (label, p["champ"], e.status))
+                event("league", "%s %d 다시 확정 실패: %s %s" % (label, p["champ"], e.status, str(e.body)[:120]))
+
+    def _lock_in(self, action_id, champ):
+        """Show the champion on the slot first, then confirm it: the client can ignore both in one request."""
+        self.lol.act(action_id, champ, False)
+        time.sleep(0.8)
+        self.lol.act(action_id, champ, True)
 
     def champ_select(self, cfg):
         s = self.lol.champ_select()
@@ -253,6 +258,8 @@ class LeagueAuto(threading.Thread):
                     except HttpError as e:
                         event("league", "미리 픽 %d 실패: %s" % (pre, e.status))
 
+        if (s.get("timer") or {}).get("phase") == "PLANNING":
+            return
         for group in s.get("actions") or []:
             for a in group:
                 if a.get("actorCellId") != me_cell or not a.get("isInProgress") or a.get("completed"):
@@ -263,8 +270,12 @@ class LeagueAuto(threading.Thread):
                 if a["type"] == "ban" and cfg.get("autoBan"):
                     allowed = self.lol.bannable()
                     wanted = list(mine.get("ban") or []) + list(fallback.get("ban") or [])
-                    pick = next((c for c in wanted if c not in unavailable and c not in intents
-                                 and (not allowed or c in allowed)), None)
+                    free = [c for c in wanted if c not in unavailable and c not in intents]
+                    pick = next((c for c in free if not allowed or c in allowed), None)
+                    if not pick and free:
+                        # the client's "bannable" list can miss a champion that can be banned: try it and let the client decide
+                        pick = free[0]
+                        log("ban: %d is not in the bannable list (%d entries), trying anyway" % (pick, len(allowed)))
                 elif a["type"] == "pick" and cfg.get("autoPick"):
                     allowed = self.lol.pickable()
                     wanted = list(mine.get("pick") or []) + list(fallback.get("pick") or [])
@@ -288,10 +299,8 @@ class LeagueAuto(threading.Thread):
                 if delay:
                     time.sleep(delay)
                 try:
-                    resp = self.lol.act(a["id"], pick, True)
+                    self._lock_in(a["id"], pick)
                     event("league", "%s champion %d (%s)" % (a["type"], pick, role))
-                    event("league", "진단: 응답=%r 액션=%s 밴가능=%s" % (str(resp)[:160], {k: a.get(k) for k in ("id", "type", "isInProgress", "isAllyAction", "completed", "championId", "pickTurn")},
-                          (pick in allowed) if allowed else "목록없음"))
                     self.acts_sent[(s.get("gameId"), a["id"])] = {"t": time.time(), "champ": pick, "type": a["type"], "tries": 1}
                 except HttpError as e:
                     event("league", "%s %d failed: %s" % (a["type"], pick, e.status))

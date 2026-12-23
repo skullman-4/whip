@@ -14,7 +14,7 @@ t("VALORANT와 리그 오브 레전드의 전적, 상점, 인게임 정보를 �
   "VALORANT とリーグ・オブ・レジェンドの戦績・ショップ・ゲーム内情報を、PC でそのまま確認できます。",
   "Consultez directement sur votre PC vos stats, la boutique et les infos en jeu de VALORANT et League of Legends.")
 t("Windows용 다운로드","Download for Windows","下载 Windows 版","Windows 版をダウンロード","Télécharger pour Windows")
-t("기능 둘러보기 ↓","Explore features ↓","浏览功能 ↓","機能を見る ↓","Voir les fonctionnalités ↓")
+t("▶ 체험해보기","▶ Try the demo","▶ 在线体验","▶ 体験してみる","▶ Essayer la démo")
 t("무료","Free","免费","無料","Gratuit")
 t("BUILD상대 기준 추천","<b>BUILD</b><small>Matchup-based picks</small>","<b>BUILD</b><small>按对手推荐</small>","<b>BUILD</b><small>相手に合わせた推奨</small>","<b>BUILD</b><small>Selon l'adversaire</small>")
 t("PICK챔피언 선택","<b>PICK</b><small>Champion select</small>","<b>PICK</b><small>英雄选择</small>","<b>PICK</b><small>チャンピオン選択</small>","<b>PICK</b><small>Sélection des champions</small>")

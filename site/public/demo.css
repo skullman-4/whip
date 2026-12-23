@@ -1,0 +1,30 @@
+/* whipgg.com/demo: stage menu on the left, the real Whip screen beside it */
+:root { --demo-w: 172px; }
+body { padding-left: var(--demo-w); }
+#demo-nav { position: fixed; z-index: 60; left: 0; top: 0; bottom: 0; width: var(--demo-w); box-sizing: border-box; padding: 16px 12px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 4px; background: #0c0d12; border-right: 1px solid #ffffff14; font-size: 13px; }
+#demo-nav .dn-title { font-weight: 800; font-size: 15px; color: #fff; display: flex; align-items: center; gap: 8px; }
+#demo-nav .dn-title i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #ff4655); }
+#demo-nav .dn-note { color: #8a8f9e; font-size: 11px; line-height: 1.5; margin-bottom: 6px; }
+#demo-nav .dn-game { margin: 12px 4px 4px; font-size: 10px; letter-spacing: .14em; color: #6d7282; font-weight: 700; }
+#demo-nav button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: 1px solid transparent; border-radius: 8px;
+  background: none; color: #c3c7d3; font: inherit; text-align: left; cursor: pointer; }
+#demo-nav button b { font-size: 10px; width: 17px; height: 17px; border-radius: 50%; display: inline-grid; place-items: center; background: #ffffff12; color: #9aa0b0; flex: none; }
+#demo-nav button:hover { background: #ffffff0a; }
+#demo-nav button.on { background: #ff465520; border-color: #ff465566; color: #fff; font-weight: 700; }
+#demo-nav button.on b { background: #ff4655; color: #fff; }
+#demo-nav a { margin-top: auto; display: block; text-align: center; padding: 11px 8px; border-radius: 8px; background: #ff4655; color: #fff; font-weight: 800; text-decoration: none; }
+#demo-nav a.back { margin-top: 4px; background: none; color: #8a8f9e; font-weight: 500; font-size: 12px; }
+#demo-loading { display: none; align-items: center; gap: 10px; margin: 0 0 14px; padding: 12px 16px; border: 1px solid #ffffff1a; border-radius: 10px; background: #ffffff08; font-size: 13px; }
+#demo-loading i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #ffffff33; border-top-color: var(--accent, #ff4655); animation: dn-spin .8s linear infinite; flex: none; }
+body.demo-loading #demo-loading { display: flex; }
+@keyframes dn-spin { to { transform: rotate(360deg); } }
+/* fixed pieces of the app must not slide under the menu */
+.last-btn { left: calc(var(--demo-w) + 16px) !important; right: auto; }
+@media (max-width: 760px) {
+  body { padding-left: 0; padding-bottom: 60px; }
+  #demo-nav { top: auto; right: 0; width: auto; flex-direction: row; align-items: center; padding: 8px; border-right: 0; border-top: 1px solid #ffffff14; overflow-x: auto; }
+  #demo-nav .dn-title, #demo-nav .dn-note, #demo-nav .dn-game { display: none; }
+  #demo-nav button, #demo-nav a, #demo-nav a.back { width: auto; flex: none; margin: 0; white-space: nowrap; }
+  .last-btn { display: none; }
+}

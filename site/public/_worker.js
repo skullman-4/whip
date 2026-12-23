@@ -296,11 +296,12 @@ const inner = {
       return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://whipgg.com/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>https://whipgg.com/privacy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n', { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
     if (!url.pathname.startsWith("/api/")) {
       const res = await env.ASSETS.fetch(req);
-      if (!url.pathname.endsWith(".js") || !res.ok) return res;
-      // dashboard uploads serve .js as application/octet-stream, which browsers refuse to run with nosniff
-      const js = new Response(res.body, res);
-      js.headers.set("Content-Type", "text/javascript; charset=utf-8");
-      return js;
+      const type = url.pathname.endsWith(".js") ? "text/javascript" : url.pathname.endsWith(".css") ? "text/css" : null;
+      if (!type || !res.ok) return res;
+      // dashboard uploads serve .js and .css as application/octet-stream, which browsers refuse to use with nosniff
+      const typed = new Response(res.body, res);
+      typed.headers.set("Content-Type", type + "; charset=utf-8");
+      return typed;
     }
     // rate limiting rules apply to the domain only, so the open POST routes are not offered on *.pages.dev
     if (url.hostname.endsWith(".pages.dev") && ["/api/contact", "/api/app/link/start"].includes(url.pathname)) return fail("not found", 404);
@@ -335,6 +336,18 @@ const CSP = [
   "frame-src https://accounts.google.com/gsi/",
   "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
 ].join("; ");
+// /demo runs the app's screen (with its inline handlers) on made-up data. It is sandboxed without allow-same-origin,
+// so nothing on that page can reach this site's cookies, storage or API.
+const DEMO_CSP = [
+  "sandbox allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-top-navigation-by-user-activation",
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src https://fonts.gstatic.com",
+  "img-src 'self' data: https:",
+  "connect-src https://valorant-api.com https://ddragon.leagueoflegends.com https://raw.communitydragon.org",
+  "base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'",
+].join("; ");
 const SECURITY_TXT = "Contact: https://github.com/skullman-4/whip/issues\nContact: https://discord.gg/9qSwYX8Tw\nExpires: 2027-12-31T00:00:00.000Z\nPreferred-Languages: ko, en\nCanonical: https://whipgg.com/.well-known/security.txt\n";
 
 export default {
@@ -344,7 +357,7 @@ export default {
       ? new Response(SECURITY_TXT, { headers: { "Content-Type": "text/plain; charset=utf-8" } })
       : await inner.fetch(req, env, ctx);
     const out = new Response(res.body, res);
-    out.headers.set("Content-Security-Policy", CSP);
+    out.headers.set("Content-Security-Policy", url.pathname === "/demo" || url.pathname === "/demo.html" ? DEMO_CSP : CSP);
     out.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     out.headers.set("X-Frame-Options", "SAMEORIGIN");
     out.headers.set("X-Content-Type-Options", "nosniff");
