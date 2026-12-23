@@ -1516,7 +1516,7 @@ async function settingsBody() {
     const relayHtml = `<div class="slabel">채팅 모션</div>
       <div class="sgroup">${row(IC.key, rl.linked ? "Whip 계정 연결됨" : rl.own ? "내 도메인 사용 중" : "Whip 계정 연결",
           rl.linked ? esc(rl.host) : rl.own ? esc(rl.host)
-            : rl.linking ? `브라우저에서 이 코드를 확인하고 연결을 눌러 주세요: <b style="display:inline;letter-spacing:3px">${esc(rl.linking.code)}</b> · <a href="${esc(rl.linking.url)}" target="_blank" rel="noopener">페이지 열기</a>`
+            : rl.linking ? `내 PC에서 직접 시작한 경우에만, 열린 페이지에 이 코드를 입력하세요: <b style="display:inline;letter-spacing:3px">${esc(rl.linking.code)}</b> · <a href="${esc(rl.linking.url)}" target="_blank" rel="noopener">페이지 열기</a>`
             : "whipgg.com에서 Google로 로그인해 신청하고, 승인받은 계정만 쓸 수 있어요",
           rl.linked ? `<button class="btn" onclick="unlinkRelay()">연결 해제</button>`
             : `<button class="btn ${account ? "" : "primary"}" onclick="linkRelay()">${rl.linking ? "다시 시도" : "계정 연결"}</button>`)}

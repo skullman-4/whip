@@ -313,7 +313,7 @@ h1{font-size:clamp(52px,5.4vw,84px)}
 </style>
 </head>
 <body>
-<script>document.documentElement.classList.add("js")</script>
+<script src="flag.js"></script>
 <div class="progress" id="prog" aria-hidden="true"></div>
 <header>
   <div class="bar"><img src="whip.png" alt=""><b>Whip</b><nav><a href="#features">기능</a><a href="#install">설치</a><a href="#safety">주의사항</a><a href="account.html">계정</a><a href="https://github.com/skullman-4/whip" target="_blank" rel="noopener">GitHub</a></nav><a class="hbtn" href="Whip-Setup.exe" download>다운로드</a></div>
@@ -448,36 +448,7 @@ h1{font-size:clamp(52px,5.4vw,84px)}
 
 <footer><div><div class="brand"><img src="whip.png" alt="">© 2026 Whip</div><div class="flinks" style="margin-top:10px"><a href="#features">기능</a><a href="#install">설치</a><a href="account.html">계정</a><a href="https://github.com/skullman-4/whip" target="_blank" rel="noopener">GitHub</a><a href="privacy.html">개인정보처리방침</a></div></div><p>Whip isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, VALORANT, League of Legends are trademarks or registered trademarks of Riot Games, Inc.<br><a href="privacy.html">개인정보처리방침</a></p></footer>
 </div>
-<script>
-(function(){
-  var h=document.querySelector("header"),pg=document.getElementById("prog"),tk=0;
-  function onScroll(){h.classList.toggle("scrolled",window.scrollY>8);if(!tk){tk=1;requestAnimationFrame(function(){var m=document.documentElement.scrollHeight-innerHeight;pg.style.transform="scaleX("+(m>0?scrollY/m:0)+")";tk=0})}}
-  var shotEl=document.querySelector(".shot");
-  document.querySelectorAll(".tabs button").forEach(function(b){b.addEventListener("click",function(){var m=b.dataset.m;shotEl.dataset.mode=m;document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-selected",x===b)});document.querySelectorAll(".pane").forEach(function(p){p.hidden=p.dataset.p!==m})})});
-  addEventListener("scroll",onScroll,{passive:true});onScroll();
-
-  var vs=document.querySelectorAll(".sc .v"),rm=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if("IntersectionObserver" in window&&!rm){
-    vs.forEach(function(v){v.style.opacity=0;v.style.transition="opacity .5s";if(+v.dataset.to)v.textContent="0"});
-    var so=new IntersectionObserver(function(l){l.forEach(function(x){if(!x.isIntersecting)return;so.disconnect();
-      vs.forEach(function(v){var to=+v.dataset.to,d=+(v.dataset.dec||0);v.style.opacity=1;if(!to)return;
-        var t0=performance.now();(function f(t){var p=Math.min(1,(t-t0)/800),e=1-Math.pow(1-p,3);v.textContent=(to*e).toFixed(d);if(p<1)requestAnimationFrame(f)})(t0)})
-    })},{threshold:.4});
-    so.observe(document.querySelector(".strip"));
-  }
-  var els=document.querySelectorAll(".reveal");
-  if(!("IntersectionObserver" in window)){els.forEach(function(e){e.classList.add("on")});return}
-  var io=new IntersectionObserver(function(list){list.forEach(function(x){if(x.isIntersecting){x.target.classList.add("on");io.unobserve(x.target)}})},{threshold:.12});
-  els.forEach(function(e){io.observe(e)});
-  if(matchMedia("(prefers-reduced-motion: reduce)").matches||!matchMedia("(pointer: fine)").matches)return;
-  var hero=document.querySelector(".hero"),shot=document.querySelector(".shot");
-  hero.addEventListener("pointermove",function(e){
-    var r=shot.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/innerWidth,y=(e.clientY-r.top-r.height/2)/innerHeight;
-    shot.style.transform="rotateY("+(-8+x*6).toFixed(2)+"deg) rotateX("+(-y*5).toFixed(2)+"deg)";
-  });
-  hero.addEventListener("pointerleave",function(){shot.style.transform=""});
-})();
-</script>
+<script src="home.js"></script>
 
 <style>
 #ct-btn{position:fixed;right:22px;bottom:22px;z-index:60;width:54px;height:54px;border-radius:50%;border:1px solid #ff6b78;background:linear-gradient(145deg,#ff5a67,#c8323f);color:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:0 10px 30px -6px rgba(255,70,85,.55),0 2px 0 rgba(255,255,255,.18) inset;transition:transform .18s}
@@ -519,42 +490,10 @@ h1{font-size:clamp(52px,5.4vw,84px)}
     <span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.5a18.3 18.3 0 0 0-6.4 0L8.6 3a19.8 19.8 0 0 0-4.9 1.4C.6 9 -.3 13.5.1 18a19.9 19.9 0 0 0 6 3l1.3-2.1c-.7-.3-1.4-.6-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4c-.6.4-1.300.7-2 1l1.300 2.100a19.900 19.900 0 0 0 6-3c.5-5.200-.8-9.700-3.600-13.600zM8.500 15.300c-1.200 0-2.100-1.100-2.100-2.400s.9-2.400 2.100-2.400 2.200 1.100 2.100 2.400c0 1.300-.9 2.400-2.100 2.400zm7 0c-1.200 0-2.100-1.100-2.100-2.400s.9-2.400 2.100-2.400 2.200 1.100 2.100 2.400c0 1.300-.9 2.400-2.100 2.400z"/></svg></span>
     <span><b>Discord 서버</b><small>커뮤니티 참여하기</small></span><span class="go">↗</span></a>
 </form>
-<script>
-(function(){
-  var btn=document.getElementById("ct-btn"),p=document.getElementById("ct-panel"),msg=document.getElementById("ct-msg"),send=document.getElementById("ct-send");
-  var M={ko:{sending:"보내는 중…",ok:"보냈어요. 감사합니다!",fail:"보내지 못했어요. 잠시 뒤에 다시 해 주세요.",empty:"메시지를 적어 주세요.",btn:"보내기"},
-    en:{sending:"Sending…",ok:"Sent. Thank you!",fail:"Could not send. Please try again later.",empty:"Please write a message.",btn:"Send"},
-    zh:{sending:"发送中…",ok:"已发送，谢谢！",fail:"发送失败，请稍后再试。",empty:"请填写消息。",btn:"发送"},
-    ja:{sending:"送信中…",ok:"送信しました。ありがとうございます！",fail:"送信できませんでした。後でもう一度お試しください。",empty:"メッセージを入力してください。",btn:"送信"},
-    fr:{sending:"Envoi…",ok:"Envoyé. Merci !",fail:"Échec de l'envoi. Réessayez plus tard.",empty:"Veuillez écrire un message.",btn:"Envoyer"}};
-  function t(k){var l=document.documentElement.lang;return (M[l]||M.ko)[k]}
-  function open(on){p.classList.toggle("open",on);if(on){msg.textContent="";setTimeout(function(){document.getElementById("ct-text").focus()},50)}}
-  btn.onclick=function(){open(!p.classList.contains("open"))};
-  document.getElementById("ct-x").onclick=function(){open(false)};
-  document.addEventListener("keydown",function(e){if(e.key==="Escape")open(false)});
-  p.onsubmit=function(e){
-    e.preventDefault();
-    var text=document.getElementById("ct-text").value.trim();
-    if(text.length<2){msg.className="err";msg.textContent=t("empty");return}
-    send.disabled=true;msg.className="";msg.textContent=t("sending");
-    fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:document.getElementById("ct-name").value,email:document.getElementById("ct-email").value,contact:document.getElementById("ct-contact").value,message:text,website:document.getElementById("ct-web").value})})
-      .then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok||j.error)throw new Error(j.error||"")})})
-      .then(function(){msg.className="ok";msg.textContent=t("ok");document.getElementById("ct-text").value=""})
-      .catch(function(err){msg.className="err";msg.textContent=(document.documentElement.lang==="ko"&&err.message)?err.message:t("fail")})
-      .then(function(){send.disabled=false});
-  };
-})();
-</script>
+<script src="contact.js"></script>
 <script src="i18n.js"></script>
 <script type="application/json" id="ui-edits-data">{"css":{"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > a:nth-child(2) > div:nth-child(1) > b:nth-child(1)":{"translate":"-4px -5px","font-size":"43px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(3) > div:nth-child(2)":{"translate":"-4px 0px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2)":{"translate":"-2px 0px"},"body > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(4) > div:nth-child(2)":{"translate":"-2px 0px"}},"text":{}}</script>
-<script>
-/* user edits made with site/editor (desktop >= 900px only) */
-(function(){var d=document.getElementById("ui-edits-data");if(!d||/[?&]editing/.test(location.search))return;var m;try{m=JSON.parse(d.textContent)}catch(e){return}
-var s=m.css||{},css="";for(var k in s){var r="";for(var a in s[k])r+=a+":"+s[k][a]+" !important;";css+=k+"{"+r+"}"}
-if(css){var st=document.createElement("style");st.id="ui-edits-style";st.textContent="@media (min-width:900px){"+css+"}";document.head.appendChild(st)}
-var t=m.text||{};window.__uiTexts=function(){for(var k in t){var el;try{el=document.querySelector(k)}catch(e){}if(el)el.innerHTML=t[k]}};
-if(document.documentElement.lang==="ko")window.__uiTexts()})();
-</script>
+<script src="edits.js"></script>
 
 </body>
 </html>

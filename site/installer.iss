@@ -66,3 +66,5 @@ Filename: "{app}\app\installed.ini"; Section: "Whip"; Key: "installer"; String: 
 [UninstallDelete]
 Type: files; Name: "{app}\app\installed.ini"
 Type: filesandordirs; Name: "{app}\app\__pycache__"
+; builds an elevated Whip downloaded
+Type: filesandordirs; Name: "{app}\update"

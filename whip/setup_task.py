@@ -15,6 +15,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import trust
+
 TASK = "Whip"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.join(HERE, "server.py")
@@ -49,11 +52,14 @@ def install():
         print("UAC prompt opened" if rc > 32 else "could not elevate (rc=%s)" % rc)
         return
     user = os.environ.get("USERDOMAIN", "") + "\\" + os.environ.get("USERNAME", "")
+    # admin rights only for files that normal programs cannot change (see trust.py)
+    safe = trust.safe_to_elevate(HERE)
+    level = "HighestAvailable" if safe else "LeastPrivilege"
     xml = f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Author>Whip</Author><Description>Whip companion for VALORANT / League (runs elevated so the overlay can read its hotkey over an elevated game). Remove with: python setup_task.py uninstall</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{esc(user)}</UserId></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><UserId>{esc(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Principals><Principal id="Author"><UserId>{esc(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>{level}</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -65,7 +71,7 @@ def install():
   </Settings>
   <Actions Context="Author"><Exec>
     <Command>{esc(pythonw())}</Command>
-    <Arguments>"{esc(SERVER)}" --no-browser</Arguments>
+    <Arguments>-I "{esc(SERVER)}" --no-browser</Arguments>
     <WorkingDirectory>{esc(HERE)}</WorkingDirectory>
   </Exec></Actions>
 </Task>"""
@@ -79,6 +85,9 @@ def install():
         stop_running()
         subprocess.run(["schtasks", "/run", "/tn", TASK], capture_output=True)
         print("Whip task installed and started")
+        if not safe:
+            print("Registered with NORMAL rights: Python or the Whip folder can be changed by normal programs.")
+            print("For admin rights, install Whip under Program Files and let install.bat install Python for all users.")
 
 
 def stop_running():

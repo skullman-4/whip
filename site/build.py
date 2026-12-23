@@ -2,14 +2,29 @@
 
 What people see after unzipping, inside the Whip folder: the launcher, a short guide, and app/ (the program).
 """
+import base64
 import os
 import hashlib
+import sys
 import time
 import zipfile
 
 here = os.path.dirname(os.path.abspath(__file__))
 src = os.path.join(here, "..", "whip")
 KEEP = (".py", ".bat", ".vbs", ".ps1", ".md", ".ico", ".png", ".html", ".js", ".css", ".txt")
+
+# the update signing key lives outside the repository; without it there is no build (the apps would refuse the update)
+sys.path.insert(0, src)
+import pyrsa
+import update_key
+KEY_PATH = os.environ.get("WHIP_SIGN_KEY") or os.path.join(os.path.expanduser("~"), ".whip-sign", "update-key.pem")
+try:
+    with open(KEY_PATH, encoding="ascii") as f:
+        key = pyrsa.from_pem(f.read())
+except (OSError, ValueError):
+    raise SystemExit("서명 키가 없거나 읽을 수 없어요: %s (WHIP_SIGN_KEY로 위치를 바꿀 수 있어요)" % KEY_PATH)
+if key["n"] != update_key.N:
+    raise SystemExit("서명 키가 앱에 들어 있는 공개 키(whip/update_key.py)와 달라요")
 
 # the number that tells a running Whip whether the site has something newer
 BUILD = str(int(time.time()))
@@ -65,8 +80,9 @@ with zipfile.ZipFile(os.path.join(pub, "whip-app.zip"), "w", zipfile.ZIP_DEFLATE
                 z.write(p, os.path.relpath(p, src))
 with open(os.path.join(pub, "whip-app.zip"), "rb") as f:
     digest = hashlib.sha256(f.read()).hexdigest()
+sig = base64.b64encode(pyrsa.sign(key, ("%s:%s" % (BUILD, digest)).encode())).decode()
 with open(os.path.join(pub, "version.json"), "w") as f:
-    f.write('{"build": %s, "file": "whip-app.zip", "sha256": "%s"}' % (BUILD, digest))
+    f.write('{"build": %s, "file": "whip-app.zip", "sha256": "%s", "sig": "%s"}' % (BUILD, digest, sig))
 print("update build", BUILD)
 
 # the setup program offered on the site

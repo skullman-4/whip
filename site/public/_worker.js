@@ -1,6 +1,7 @@
 // whipgg.com backend (Cloudflare Pages "advanced mode"): Google sign-in, access requests, admin approval,
 // and the DNS step of Let's Encrypt for approved users. Everything else is the static site.
-// Bindings: DB (D1). Variables: GOOGLE_CLIENT_ID, ADMIN_EMAIL, CF_ZONE_ID, BASE_DOMAIN. Secret: CF_TOKEN.
+// Bindings: DB (D1). Variables: GOOGLE_CLIENT_ID, ADMIN_EMAIL, CF_ZONE_ID, BASE_DOMAIN. Secrets: CF_TOKEN, IP_SALT,
+// DISCORD_WEBHOOK (optional).
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
@@ -80,10 +81,44 @@ async function clearTxt(env, u) {
   for (const rec of await cloudflare(env, "GET", `/dns_records?type=TXT&name=${acmeName(env, u)}`)) await cloudflare(env, "DELETE", "/dns_records/" + rec.id);
 }
 
+// ---------------------------------------------------------------- visitor addresses (only as salted hashes, kept a day)
+// Without IP_SALT a random value is used, so the stored hashes still cannot be worked back to an address.
+const fallbackSalt = () => (fallbackSalt.v ||= randomToken());
+async function ipHash(env, req) {
+  let ip = req.headers.get("cf-connecting-ip") || "?";
+  if (ip.includes(":")) {                              // IPv6: one home or server gets a whole /64, count it as one
+    const [head, tail = ""] = ip.split("::");
+    const h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
+    const all = ip.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+    ip = all.slice(0, 4).map(x => parseInt(x || "0", 16).toString(16)).join(":") + "::/64";
+  }
+  return sha256hex((env.IP_SALT || fallbackSalt()) + "|" + ip);
+}
+let rateReady = false, sweptAt = 0;
+async function ensureRate(env) {
+  if (rateReady) return;
+  await run(env, "CREATE TABLE IF NOT EXISTS rate_log (ip_hash TEXT NOT NULL, at INTEGER NOT NULL)");
+  rateReady = true;
+}
+// Delete address hashes older than a day (no cron on Pages: done on API traffic, at most once an hour).
+async function sweep(env) {
+  if (now() - sweptAt < 3600) return;
+  sweptAt = now();
+  for (const sql of ["UPDATE messages SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND created < ?",
+                     "DELETE FROM rate_log WHERE at < ?"]) {
+    try { await run(env, sql, now() - 86400); } catch { /* the table does not exist yet */ }
+  }
+}
+
 // ---------------------------------------------------------------- routes used by the Whip app (no cookies)
 async function appRoutes(path, req, env, body) {
   if (path === "/api/app/link/start") {
     if (!/^[0-9a-f]{64}$/.test(body.secretHash || "")) return fail("bad request");
+    await ensureRate(env);
+    const ip = await ipHash(env, req);
+    const tries = await one(env, "SELECT COUNT(*) AS n FROM rate_log WHERE ip_hash = ? AND at > ?", ip, now() - 600);
+    if (tries.n >= 5) return fail("잠시 후 다시 시도해 주세요", 429);
+    await run(env, "INSERT INTO rate_log (ip_hash, at) VALUES (?, ?)", ip, now());
     await run(env, "DELETE FROM links WHERE expires < ?", now());
     if ((await one(env, "SELECT COUNT(*) AS n FROM links")).n >= 300) return fail("잠시 후 다시 시도해 주세요", 429);
     const code = randomFrom("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 8);
@@ -135,7 +170,7 @@ async function contact(env, req, body, ctx) {
   if (message.length < 2) return fail("메시지를 적어 주세요");
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("이메일 형식을 확인해 주세요");
   await ensureMessages(env);
-  const ip = await sha256hex((req.headers.get("cf-connecting-ip") || "?") + "|whipgg-contact");
+  const ip = await ipHash(env, req);
   const recent = await one(env, "SELECT COUNT(*) AS n FROM messages WHERE ip_hash = ? AND created > ?", ip, now() - 3600);
   if (recent && recent.n >= 5) return fail("잠시 뒤에 다시 보내 주세요", 429);
   const total = await one(env, "SELECT COUNT(*) AS n FROM messages WHERE created > ?", now() - 86400);
@@ -152,6 +187,26 @@ async function contact(env, req, body, ctx) {
     if (ctx && ctx.waitUntil) ctx.waitUntil(send); else await send;
   }
   return json({ ok: true });
+}
+
+// The body, read up to the limit: the Content-Length header alone can be missing or wrong. null = too big.
+const BODY_MAX = 8000;
+async function readBody(req) {
+  if (+(req.headers.get("content-length") || 0) > BODY_MAX) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader(), parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > BODY_MAX) { await reader.cancel(); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return new TextDecoder().decode(all);
 }
 
 // ---------------------------------------------------------------- routes used by the website (cookie)
@@ -239,14 +294,26 @@ const inner = {
       return new Response("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /account.html\n\nSitemap: https://whipgg.com/sitemap.xml\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
     if (url.pathname === "/sitemap.xml")
       return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://whipgg.com/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>https://whipgg.com/privacy.html</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n', { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith("/api/")) {
+      const res = await env.ASSETS.fetch(req);
+      if (!url.pathname.endsWith(".js") || !res.ok) return res;
+      // dashboard uploads serve .js as application/octet-stream, which browsers refuse to run with nosniff
+      const js = new Response(res.body, res);
+      js.headers.set("Content-Type", "text/javascript; charset=utf-8");
+      return js;
+    }
+    // rate limiting rules apply to the domain only, so the open POST routes are not offered on *.pages.dev
+    if (url.hostname.endsWith(".pages.dev") && ["/api/contact", "/api/app/link/start"].includes(url.pathname)) return fail("not found", 404);
     let body = {};
     if (req.method === "POST") {
-      if (+(req.headers.get("content-length") || 0) > 8000) return fail("too large", 413);
       if (!(req.headers.get("content-type") || "").includes("application/json")) return fail("json only", 415);
-      try { body = await req.json() || {}; } catch { return fail("bad json"); }
+      const text = await readBody(req);
+      if (text === null) return fail("too large", 413);
+      try { body = JSON.parse(text) || {}; } catch { return fail("bad json"); }
     }
     try {
+      const swept = sweep(env);
+      if (ctx && ctx.waitUntil) ctx.waitUntil(swept); else await swept;
       if (url.pathname.startsWith("/api/app/")) return req.method === "POST" ? await appRoutes(url.pathname, req, env, body) : fail("not found", 404);
       return await webRoutes(url.pathname, req, env, body, url, ctx);
     } catch (e) {
@@ -260,7 +327,7 @@ const inner = {
 // Security headers on every response (static pages, API, robots/sitemap).
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client",
+  "script-src 'self' https://accounts.google.com/gsi/client",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://accounts.google.com/gsi/style",
   "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net data:",
   "img-src 'self' data: https:",

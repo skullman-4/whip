@@ -184,7 +184,7 @@ t("Windows 10 · 11 · 무료 · 내 PC에서 실행돼요.","Windows 10 · 11 �
 t("계정 · 로그인","Account · Sign in","账户 · 登录","アカウント · ログイン","Compte · Connexion")
 t("개인정보처리방침","Privacy Policy","隐私政策","プライバシーポリシー","Politique de confidentialité")
 # privacy.html
-t("시행일: 2026년 12월 21일","Effective: December 21, 2026","生效日期：2026 年 12 月 21 日","施行日：2026 年 12 月 21 日","En vigueur : 21 décembre 2026")
+t("시행일: 2026년 12월 23일","Effective: December 23, 2026","生效日期：2026 年 12 月 23 日","施行日：2026 年 12 月 23 日","En vigueur : 23 décembre 2026")
 t("무엇을 저장하나요","What is stored","保存哪些信息","何を保存しますか","Ce qui est enregistré")
 t("채팅 모션을 신청하려고 Google로 로그인하면: Google 계정 식별자, 이메일, 이름, 신청할 때 남긴 말, 신청·승인 상태",
   "If you sign in with Google to apply for chat animations: your Google account ID, email, name, the message you left, and your application/approval status",
@@ -230,11 +230,11 @@ t("다른 연락 방법 (선택)","Other contact (optional)","其他联系方式
 t("메시지","Message","消息","メッセージ","Message")
 t("보내기","Send","发送","送信","Envoyer")
 t("닫기","Close","关闭","閉じる","Fermer")
-t("사이트 오른쪽 아래 문의 창에 적은 이름, 이메일, 연락 방법, 메시지는 답변을 위해서만 저장해요. 요청하면 삭제해요. 같은 사람이 여러 번 보내는 것을 막으려고 접속 주소를 되돌릴 수 없게 변환한 값만 잠시 남겨요.",
-  "The name, email, contact details and message you enter in the contact window at the bottom right of the site are stored only to reply to you, and deleted on request. To stop one person sending many messages, a one-way scrambled form of the connecting address is kept for a short time.",
-  "你在网站右下角联系窗口中填写的姓名、邮箱、联系方式和消息，仅用于回复你，应你的要求会删除。为防止同一个人反复发送，会短暂保留连接地址经不可逆转换后的值。",
-  "サイト右下のお問い合わせ画面に入力したお名前、メールアドレス、連絡方法、メッセージは、返信のためにのみ保存し、ご希望があれば削除します。同じ人が何度も送るのを防ぐため、接続元アドレスを元に戻せない形に変換した値だけを短期間保持します。",
-  "Le nom, l'e-mail, les coordonnées et le message saisis dans la fenêtre de contact en bas à droite du site sont conservés uniquement pour vous répondre, et supprimés sur demande. Pour éviter l'envoi répété par une même personne, une version irréversiblement brouillée de l'adresse de connexion est gardée brièvement.")
+t('사이트 오른쪽 아래 문의 창에 적은 이름, 이메일, 연락 방법, 메시지는 답변을 위해서만 저장해요. 요청하면 삭제해요. 문의나 PC 연결을 반복해서 보내는 것을 막으려고, 접속 주소를 서버의 비밀 값과 섞어 되돌릴 수 없게 변환한 값만 남기고 하루가 지나면 지워요. 문의 알림을 켜 두어서, 적어 주신 이름, 이메일, 연락 방법, 메시지는 개발자의 Discord 채널로도 전달돼요.',
+  "The name, email, contact details and message you enter in the contact window at the bottom right of the site are stored only to reply to you, and deleted on request. To stop repeated contact messages or PC link requests, only a one-way scrambled form of the connecting address, mixed with a secret held by the server, is kept, and it is erased after a day. Contact notifications are turned on, so the name, email, contact details and message you enter are also sent to the developer's Discord channel.",
+  '你在网站右下角联系窗口中填写的姓名、邮箱、联系方式和消息，仅用于回复你，应你的要求会删除。为防止反复发送联系消息或电脑连接请求，只保留连接地址与服务器密钥混合后经不可逆转换的值，并在一天后删除。由于开启了联系通知，你填写的姓名、邮箱、联系方式和消息也会发送到开发者的 Discord 频道。',
+  'サイト右下のお問い合わせ画面に入力したお名前、メールアドレス、連絡方法、メッセージは、返信のためにのみ保存し、ご希望があれば削除します。お問い合わせや PC 連携の繰り返し送信を防ぐため、接続元アドレスをサーバーの秘密の値と混ぜて元に戻せない形に変換した値だけを保持し、1日経つと削除します。お問い合わせ通知を有効にしているため、入力したお名前、メールアドレス、連絡方法、メッセージは開発者の Discord チャンネルにも送られます。',
+  "Le nom, l'e-mail, les coordonnées et le message saisis dans la fenêtre de contact en bas à droite du site sont conservés uniquement pour vous répondre, et supprimés sur demande. Pour éviter l'envoi répété de messages ou de demandes de liaison d'un PC, seule une version irréversiblement brouillée de l'adresse de connexion, mélangée à un secret du serveur, est conservée, puis effacée au bout d'un jour. Les notifications de contact étant activées, le nom, l'e-mail, les coordonnées et le message saisis sont aussi envoyés au salon Discord du développeur.")
 # attributes / title / meta
 A = {}
 def a(k, en, zh, ja, fr): A[k] = (en, zh, ja, fr)

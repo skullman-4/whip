@@ -19,12 +19,16 @@ from urllib.parse import urlparse
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import trust
 
 
 def _use_newer_copy():
-    """Installed Whip: if a newer build was downloaded by the updater, run that copy instead of this one."""
+    """Installed Whip: if a newer build was downloaded by the updater, run that copy instead of this one.
+    With admin rights only the copy under Program Files counts; the one in %LOCALAPPDATA% can be changed by any
+    program on the PC, so it is used with normal rights only."""
     here = os.path.dirname(os.path.abspath(__file__))
-    live = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Whip", "update", "app")
+    if not os.path.exists(os.path.join(here, "installed.ini")):
+        return
 
     def build(folder):
         try:
@@ -32,9 +36,15 @@ def _use_newer_copy():
                 return int(f.read().strip())
         except (OSError, ValueError):
             return 0
-    if (os.path.normcase(live) == os.path.normcase(here) or not os.path.exists(os.path.join(here, "installed.ini"))
-            or not os.path.exists(os.path.join(live, "server.py")) or build(live) <= build(here)):
+    protected = trust.protected_copy(here)
+    if trust.is_admin():
+        found = [protected] if trust.under_protected(protected) else []
+    else:
+        found = [protected, os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Whip", "update", "app")]
+    found = [d for d in found if os.path.exists(os.path.join(d, "server.py")) and build(d) > build(here)]
+    if not found:
         return
+    live = max(found, key=build)
     import runpy
     import shutil
     known, path = set(sys.modules), list(sys.path)
@@ -46,8 +56,11 @@ def _use_newer_copy():
     except SystemExit:
         raise
     except Exception:                       # the new copy is broken: put it aside and carry on with this one
-        shutil.rmtree(live + ".bad", ignore_errors=True)
-        shutil.move(live, live + ".bad")
+        try:
+            shutil.rmtree(live + ".bad", ignore_errors=True)
+            shutil.move(live, live + ".bad")
+        except OSError:
+            pass                            # no rights to move it (normal run, protected copy)
         for m in set(sys.modules) - known:
             del sys.modules[m]
         sys.path[:] = path
@@ -351,7 +364,7 @@ def relay_link(body):
     """Start linking this PC to a Whip site account: the browser confirms, we poll for the key."""
     secret = secrets.token_urlsafe(32)
     r = site_post("/api/app/link/start", {"secretHash": hashlib.sha256(secret.encode()).hexdigest()})
-    link = {"code": r["code"], "secret": secret, "url": "%s/account.html?link=%s" % (SITE, r["code"]),
+    link = {"code": r["code"], "secret": secret, "url": "%s/account.html" % SITE,
             "expires": time.time() + 600}
     relay_cfg.data["link"] = link
     relay_cfg.save()
@@ -814,9 +827,16 @@ class OverlayKeeper(threading.Thread):
         pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
         if os.path.exists(pyw):
             exe = pyw
-        args = [script, str(PORT), str(os.getpid())]
+        args = ["-I", script, str(PORT), str(os.getpid())]
         self.started_at, self.started_admin = time.time(), admin
-        if admin and not ctypes.windll.shell32.IsUserAnAdmin():
+        if admin and not trust.is_admin() and not trust.safe_to_elevate(os.path.dirname(script)):
+            # elevating files that any program can change would hand it admin rights
+            config.data["overlay"]["admin"] = False
+            config.save()
+            automation.event("overlay", "Python이나 Whip 폴더를 일반 권한으로 바꿀 수 있어서 관리자 권한으로 켜지 않았어요")
+            self.started_admin = False
+            subprocess.Popen([exe] + args, creationflags=0x08000000)
+        elif admin and not ctypes.windll.shell32.IsUserAnAdmin():
             # one UAC prompt; the user decides
             params = " ".join('"%s"' % a for a in args)
             rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 0)
@@ -872,7 +892,7 @@ class LolOverlayKeeper(threading.Thread):
         if os.path.exists(pyw):
             exe = pyw
         self.started_at = time.time()
-        subprocess.Popen([exe, script, str(PORT), str(os.getpid())], creationflags=0x08000000)
+        subprocess.Popen([exe, "-I", script, str(PORT), str(os.getpid())], creationflags=0x08000000)
         log("lol overlay start")
 
     def run(self):
@@ -992,6 +1012,8 @@ def build_data(b):
 
 
 def main():
+    if trust.is_admin() and not trust.safe_to_elevate(os.path.dirname(os.path.abspath(__file__))):
+        automation.event("security", "관리자 권한인데 일반 권한으로 바꿀 수 있는 파일로 실행 중이에요. 새 설치 파일로 다시 설치하고 install.bat을 다시 실행해 주세요")
     automation.Instalock(val).start()
     automation.LeagueAuto(lol).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)

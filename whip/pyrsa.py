@@ -119,11 +119,24 @@ def from_pem(text):
 
 
 # ------------------------------------------------------------------ signing and CSR
-def sign(k, data):
+def _encoded(data, size):
     info = bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(data).digest()
+    return b"\x00\x01" + b"\xff" * (size - len(info) - 3) + b"\x00" + info
+
+
+def sign(k, data):
     size = (k["n"].bit_length() + 7) // 8
-    em = b"\x00\x01" + b"\xff" * (size - len(info) - 3) + b"\x00" + info
-    return pow(int.from_bytes(em, "big"), k["d"], k["n"]).to_bytes(size, "big")
+    return pow(int.from_bytes(_encoded(data, size), "big"), k["d"], k["n"]).to_bytes(size, "big")
+
+
+def verify(n, e, data, sig):
+    """True only for an RS256 signature of data made with the private key of (n, e)."""
+    size = (n.bit_length() + 7) // 8
+    s = int.from_bytes(sig, "big")
+    if len(sig) != size or s >= n:
+        return False
+    # compare the whole encoded block: nothing in the signature is parsed
+    return pow(s, e, n).to_bytes(size, "big") == _encoded(data, size)
 
 
 def csr(k, host):
