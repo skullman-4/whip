@@ -248,3 +248,10 @@ a("Whip 개인정보처리방침","Whip Privacy Policy","Whip 隐私政策","Whi
 a("문의하기","Contact us","联系我们","お問い合わせ","Nous contacter")
 a("닫기","Close","关闭","閉じる","Fermer")
 a("예: Discord 아이디","e.g. Discord ID","例如：Discord ID","例：Discord ID","ex. : identifiant Discord")
+
+t("2026년 12월 23일 전에 설치했다면 새 설치 파일로 다시 설치해 주세요. 자동 실행을 쓰셨다면 app\\install.bat도 다시 실행해 주세요. 보안이 강화됐어요.",
+  "If you installed Whip before December 23, 2026, please install it again with the new setup file. If you use automatic start, run <code>app\\install.bat</code> again too. Security has been strengthened.",
+  "如果你在 2026 年 12 月 23 日之前安装过，请用新的安装文件重新安装。如果使用了开机自动启动，请同时重新运行 <code>app\\install.bat</code>。安全性已加强。",
+  "2026年12月23日より前にインストールした場合は、新しいインストーラーで再インストールしてください。自動起動を使っている場合は <code>app\\install.bat</code> も再実行してください。セキュリティを強化しました。",
+  "Si vous avez installé Whip avant le 23 décembre 2026, réinstallez-le avec le nouveau fichier d'installation. Si vous utilisez le démarrage automatique, relancez aussi <code>app\\install.bat</code>. La sécurité a été renforcée.")
+t("페이지를 찾을 수 없어요","Page not found","找不到页面","ページが見つかりません","Page introuvable")

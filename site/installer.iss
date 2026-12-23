@@ -59,6 +59,28 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/end /tn Whip"; Flags: runhidden; R
 Filename: "{sys}\schtasks.exe"; Parameters: "/delete /tn Whip /f"; Flags: runhidden; RunOnceId: "task"
 #endif
 
+#ifndef TEST
+[Code]
+{ An autostart task made by an older install.bat runs with admin rights from files normal programs can change.
+  Remove it; install.bat registers a safe one again. Safe tasks start Python with -I. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+  Xml: AnsiString;
+  Dump: String;
+begin
+  if CurStep <> ssInstall then exit;
+  Dump := ExpandConstant('{tmp}\whip_task.xml');
+  if not Exec(ExpandConstant('{cmd}'), '/c ""' + ExpandConstant('{sys}\schtasks.exe') + '" /query /tn Whip /xml > "' + Dump + '""', '', SW_HIDE, ewWaitUntilTerminated, Code) then exit;
+  if (Code <> 0) or not LoadStringFromFile(Dump, Xml) then exit;
+  if (Pos('HighestAvailable', String(Xml)) = 0) or (Pos('<Arguments>-I ', String(Xml)) > 0) then exit;
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/end /tn Whip', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/delete /tn Whip /f', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  SuppressibleMsgBox('보안을 위해 예전 자동 실행 설정을 지웠어요.' + #13#10 +
+    '다시 자동 실행하려면 설치한 폴더의 app\install.bat을 실행해 주세요.', mbInformation, MB_OK, IDOK);
+end;
+#endif
+
 [INI]
 ; tells Whip.vbs the installer already made the desktop icon
 Filename: "{app}\app\installed.ini"; Section: "Whip"; Key: "installer"; String: "1"

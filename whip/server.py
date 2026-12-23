@@ -13,13 +13,31 @@ import subprocess
 import sys
 import time
 import threading
-import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import trust
+
+
+def _drop_admin():
+    """With admin rights Whip only runs files that normal programs cannot change. Otherwise (old autostart task,
+    Python in the user folder, another folder) it starts again with normal rights, or stops."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if __name__ != "__main__" or not trust.is_admin() or trust.safe_to_elevate(here):
+        return
+    import lowrights
+    try:
+        args = [sys.executable, "-I", os.path.abspath(__file__), "--lowered"] + [a for a in sys.argv[1:] if a != "--lowered"]
+        if lowrights.spawn(args):
+            sys.exit(0)
+    except OSError as e:
+        print("Whip stopped: unsafe to run as admin and could not restart with normal rights:", e)
+        sys.exit(1)
+
+
+_drop_admin()
 
 
 def _use_newer_copy():
@@ -79,6 +97,7 @@ import playstyle
 import league_match
 import opgg
 import updater
+import lowrights
 from common import APP_VERSION, DATA_DIR, HttpError, Store, log
 import league as lol_mod
 import valorant as val_mod
@@ -195,7 +214,8 @@ def status():
     out = {"version": APP_VERSION, "riot": False, "valorant": None, "league": None,
            "elevated": bool(ctypes.windll.shell32.IsUserAnAdmin()),
            "task": subprocess.run(["schtasks", "/query", "/tn", "Whip"], capture_output=True,
-                                  creationflags=0x08000000).returncode == 0 if not TASK_CACHE else TASK_CACHE[0]}
+                                  creationflags=0x08000000).returncode == 0 if not TASK_CACHE else TASK_CACHE[0],
+           "lowered": "--lowered" in sys.argv}
     TASK_CACHE[:] = [out["task"]]
     try:
         a = val.ensure_auth()
@@ -384,7 +404,7 @@ def relay_link(body):
                 return
     threading.Thread(target=wait, daemon=True).start()
     try:
-        webbrowser.open(link["url"])
+        lowrights.open_url(link["url"])
     except Exception:
         pass
     return relay_status()
@@ -454,7 +474,8 @@ def riot_launch(body):
         raise RuntimeError("Riot Client 설치 위치를 찾지 못했어요")
     prod = {"valorant": "valorant", "league": "league_of_legends"}.get(body.get("product"))
     args = [path] + (["--launch-product=%s" % prod, "--launch-patchline=live"] if prod else [])
-    subprocess.Popen(args, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), close_fds=True)
+    if not lowrights.spawn(args, wait=5):             # never with our admin rights
+        subprocess.Popen(args, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), close_fds=True)
     return {"ok": True}
 
 
@@ -1012,8 +1033,8 @@ def build_data(b):
 
 
 def main():
-    if trust.is_admin() and not trust.safe_to_elevate(os.path.dirname(os.path.abspath(__file__))):
-        automation.event("security", "관리자 권한인데 일반 권한으로 바꿀 수 있는 파일로 실행 중이에요. 새 설치 파일로 다시 설치하고 install.bat을 다시 실행해 주세요")
+    if "--lowered" in sys.argv:
+        automation.event("security", "보안을 위해 일반 권한으로 실행 중이에요. 새 설치 파일로 다시 설치하고 install.bat을 다시 실행해 주세요")
     automation.Instalock(val).start()
     automation.LeagueAuto(lol).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
@@ -1029,7 +1050,7 @@ def main():
     url = "http://localhost:%d" % PORT
     log("Whip %s running at %s" % (APP_VERSION, url))
     if "--no-browser" not in sys.argv:
-        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.8, lambda: lowrights.open_url(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

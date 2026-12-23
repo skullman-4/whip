@@ -18,7 +18,7 @@ js = js.replace("/*DICT*/{}/*END*/", json.dumps(words.D, ensure_ascii=False))
 js = js.replace("/*ATTR*/{}/*END*/", json.dumps(words.A, ensure_ascii=False))
 with open(os.path.join(pub, "i18n.js"), "w", encoding="utf-8") as f:
     f.write(js)
-FILES = ("index.html", "privacy.html", "account.html", "flag.js", "home.js", "contact.js", "edits.js", "account.js")
+FILES = ("index.html", "404.html", "privacy.html", "account.html", "flag.js", "home.js", "contact.js", "edits.js", "account.js")
 for n in FILES:
     shutil.copyfile(os.path.join(root, n), os.path.join(pub, n))
 shutil.copyfile(os.path.join(root, "server", "_worker.js"), os.path.join(pub, "_worker.js"))

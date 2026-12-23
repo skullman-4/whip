@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import acme
 import chatfx
+import lowrights
 from common import DATA_DIR, log
 
 CFG_PORT, CHAT_PORT = 51141, 51142
@@ -498,7 +499,8 @@ def launch(product="valorant", restart=False):
     args = [path, "--client-config-url=http://127.0.0.1:%d" % CFG_PORT]
     if product:
         args += ["--launch-product=%s" % product, "--launch-patchline=live"]
-    subprocess.Popen(["cmd", "/c", "start", ""] + args, creationflags=NOWIN, close_fds=True)
+    if not lowrights.spawn(args, wait=5):             # never with our admin rights
+        subprocess.Popen(["cmd", "/c", "start", ""] + args, creationflags=NOWIN, close_fds=True)
     return True
 
 

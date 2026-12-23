@@ -138,8 +138,18 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   renderers[tab]?.(true);
 });
 
+// shown when Whip gave up admin rights because the old install or autostart was not safe
+function securityNotice() {
+  if (!status?.lowered || document.getElementById("secnote") || localStorage.getItem("whip-secnote")) return;
+  const d = document.createElement("div");
+  d.id = "secnote";
+  d.innerHTML = `<span><b>보안 안내</b> 지금은 일반 권한으로 실행 중이에요. <a href="https://whipgg.com/Whip-Setup.exe">새 설치 파일</a>로 다시 설치하고, 자동 실행을 쓰셨다면 <code>app\\install.bat</code>을 다시 실행해 주세요.</span><button type="button">닫기</button>`;
+  d.querySelector("button").onclick = () => { localStorage.setItem("whip-secnote", "1"); d.remove(); };
+  document.querySelector("main").prepend(d);
+}
 async function pollStatus() {
   try { status = await api("/api/status"); } catch { status = { riot: false, riotError: "Whip 서버에 연결할 수 없어요" }; }
+  securityNotice();
 }
 
 // ---------------------------------------------------------------- VALORANT live
