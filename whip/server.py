@@ -215,7 +215,7 @@ def status():
            "elevated": bool(ctypes.windll.shell32.IsUserAnAdmin()),
            "task": subprocess.run(["schtasks", "/query", "/tn", "Whip"], capture_output=True,
                                   creationflags=0x08000000).returncode == 0 if not TASK_CACHE else TASK_CACHE[0],
-           "lowered": "--lowered" in sys.argv}
+           "lowered": "--lowered" in sys.argv and not os.path.isdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".git"))}
     TASK_CACHE[:] = [out["task"]]
     try:
         a = val.ensure_auth()
@@ -626,6 +626,7 @@ ROUTES_POST = {
     "/api/update/check": lambda b: updater.check() and None or updater.status(),
     "/api/update/apply": lambda b: updater.apply_async() or {"ok": True},
     "/api/update/mode": lambda b: updater.set_mode(b.get("mode")) or updater.status(),
+    "/api/update/setup": lambda b: updater.run_setup(),
     "/api/lol/queue": lambda b: lol.set_queue(b.get("queueId")) and {"ok": True} or {"ok": True},
     "/api/lol/positions": lambda b: lol.set_positions(b.get("first"), b.get("second")) or {"ok": True},
     "/api/lol/build": lambda b: build_data(b),
@@ -766,7 +767,7 @@ class LanHandler(Handler):
 
     def _guard(self):
         path = urlparse(self.path).path
-        if path.startswith(("/api/phone", "/api/overlay", "/api/relay")):
+        if path.startswith(("/api/phone", "/api/overlay", "/api/relay", "/api/update/setup")):
             self._json({"error": "PC에서만 가능해요"}, 403)
             return False
         if path in ("/pair", "/api/pair"):

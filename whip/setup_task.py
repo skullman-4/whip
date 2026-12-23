@@ -101,7 +101,7 @@ def install():
 
 def stop_running():
     """Stop Whip server/overlay processes started outside the task (they'd hold the port)."""
-    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'whip\\\\(server|overlay)\\.py' "
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'whip(\\\\update)?(\\\\app)?\\\\(server|overlay|lol_overlay)\\.py' "
           "-and $_.ProcessId -ne %d } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" % os.getpid())
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True)
 

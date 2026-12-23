@@ -143,8 +143,17 @@ function securityNotice() {
   if (!status?.lowered || document.getElementById("secnote") || localStorage.getItem("whip-secnote")) return;
   const d = document.createElement("div");
   d.id = "secnote";
-  d.innerHTML = `<span><b>보안 안내</b> 지금은 일반 권한으로 실행 중이에요. <a href="https://whipgg.com/Whip-Setup.exe">새 설치 파일</a>로 다시 설치해 주세요.</span><button type="button">닫기</button>`;
-  d.querySelector("button").onclick = () => { localStorage.setItem("whip-secnote", "1"); d.remove(); };
+  d.innerHTML = `<span><b>보안 안내</b> 지금은 일반 권한으로 실행 중이에요. 버튼을 누르고 Windows 확인창에서 "예"를 누르면 알아서 해결돼요.</span><button type="button" class="fix">지금 해결하기</button><button type="button" class="no">닫기</button>`;
+  d.querySelector(".no").onclick = () => { localStorage.setItem("whip-secnote", "1"); d.remove(); };
+  d.querySelector(".fix").onclick = async e => {
+    const btn = e.target, text = d.querySelector("span");
+    btn.disabled = true; btn.textContent = "받는 중…";
+    try {
+      await api("/api/update/setup", {});
+      text.textContent = "설치하는 중이에요. 몇 분 뒤 Whip이 다시 열려요.";
+      d.querySelectorAll("button").forEach(x => x.remove());
+    } catch (err) { btn.disabled = false; btn.textContent = "지금 해결하기"; toast(err.message); }
+  };
   document.querySelector("main").prepend(d);
 }
 async function pollStatus() {

@@ -7,6 +7,7 @@ Two modes (update.json): "ask" - only tell the user, they press the button;  "au
 when no game is running.  A copy of Whip that is not installed (the dev folder) never updates itself.
 """
 import base64
+import ctypes
 import hashlib
 import io
 import json
@@ -143,6 +144,63 @@ def _restarts(build):
     with open(TRIED, "w", encoding="utf-8") as f:
         json.dump({"build": build, "n": n + 1}, f)
     return n
+
+
+def verified_setup(info):
+    """(build, sha256) of the setup program, only if the developer signed that pair."""
+    try:
+        build, digest = int(info["build"]), str(info["setup_sha256"]).lower()
+        sig = base64.b64decode(str(info["setup_sig"]), validate=True)
+    except (KeyError, TypeError, ValueError):
+        raise RuntimeError("설치 파일 서명이 없어요")
+    if not pyrsa.verify(update_key.N, update_key.E, ("setup:%d:%s" % (build, digest)).encode(), sig):
+        raise RuntimeError("설치 파일 서명이 맞지 않아요")
+    return build, digest
+
+
+def _hold(path):
+    """Open so that nothing else can change, delete or rename the file while we check it and start it."""
+    create = ctypes.windll.kernel32.CreateFileW
+    create.restype = ctypes.c_void_p
+    handle = create(path, 0x80000000, 0x1, None, 3, 0, None)     # GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING
+    if handle in (None, ctypes.c_void_p(-1).value):
+        raise RuntimeError("설치 파일을 열 수 없어요")
+    return handle
+
+
+def _elevate(path, params):
+    """Windows asks the person at the PC; False when they say no."""
+    return ctypes.windll.shell32.ShellExecuteW(None, "runas", path, params, None, 1) > 32
+
+
+def run_setup():
+    """Download the signed setup program and run it: one Windows question, everything else by itself."""
+    with _lock:
+        if state["busy"]:
+            raise RuntimeError("이미 진행 중이에요")
+        state["busy"] = True
+    try:
+        if game_running():
+            raise RuntimeError("게임을 끈 뒤에 눌러 주세요")
+        _, digest = verified_setup(json.loads(_get("%s/version.json?t=%d" % (SITE, time.time()), 100000)))
+        os.makedirs(UPDATE_DIR, exist_ok=True)
+        path = os.path.join(UPDATE_DIR, "Whip-Setup.exe")
+        with open(path, "wb") as f:
+            f.write(_get("%s/Whip-Setup.exe?t=%d" % (SITE, time.time())))
+        handle = _hold(path)
+        try:
+            with open(path, "rb") as f:
+                if hashlib.sha256(f.read()).hexdigest() != digest:
+                    raise RuntimeError("설치 파일 검증에 실패했어요. 잠시 뒤에 다시 해 주세요")
+            if not _elevate(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS=autostart"):
+                raise RuntimeError("관리자 확인을 취소해서 설치하지 않았어요")
+        finally:
+            ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+        log("setup started; closing so it can replace Whip")
+        threading.Timer(1.5, os._exit, args=(0,)).start()        # free the port and the files; setup starts Whip again
+        return {"ok": True}
+    finally:
+        state["busy"] = False
 
 
 def game_running():

@@ -55,6 +55,8 @@ Name: "{group}\Whip 제거"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\app\autostart.ps1"""; Tasks: autostart; StatusMsg: "자동 실행을 설정하는 중이에요. Python 설치에 몇 분 걸릴 수 있어요..."; Flags: runhidden waituntilterminated
+; a silent install (started by Whip's own button) skips the finish page: start Whip again as the signed-in user
+Filename: "{sys}\wscript.exe"; Parameters: """{app}\app\Whip.vbs"""; WorkingDir: "{app}\app"; Flags: nowait runasoriginaluser; Check: WizardSilent
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\app\Whip.vbs"""; WorkingDir: "{app}\app"; Description: "Whip 실행"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]

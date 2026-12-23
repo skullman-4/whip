@@ -3,7 +3,9 @@
 What people see after unzipping, inside the Whip folder: the launcher, a short guide, and app/ (the program).
 """
 import base64
+import json
 import os
+import shutil
 import hashlib
 import sys
 import time
@@ -92,4 +94,15 @@ r = subprocess.run([iscc, "/Qp", os.path.join(here, "installer.iss")], capture_o
 print((r.stdout + r.stderr).strip()[-600:])
 if r.returncode:
     raise SystemExit(r.returncode)
-print("Whip-Setup.exe", os.path.getsize(os.path.join(here, "Whip-Setup.exe")), "bytes")
+with open(os.path.join(here, "Whip-Setup.exe"), "rb") as f:
+    exe = f.read()
+shutil.copyfile(os.path.join(here, "Whip-Setup.exe"), os.path.join(pub, "Whip-Setup.exe"))
+# signed as well, so a running Whip can fetch and run the setup program itself
+setup_digest = hashlib.sha256(exe).hexdigest()
+with open(os.path.join(pub, "version.json")) as f:
+    info = json.load(f)
+info["setup_sha256"] = setup_digest
+info["setup_sig"] = base64.b64encode(pyrsa.sign(key, ("setup:%s:%s" % (BUILD, setup_digest)).encode())).decode()
+with open(os.path.join(pub, "version.json"), "w") as f:
+    json.dump(info, f)
+print("Whip-Setup.exe", len(exe), "bytes")
