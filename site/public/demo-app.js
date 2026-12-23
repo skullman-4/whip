@@ -241,7 +241,7 @@ function waitLine(s) {
       <circle class="ws-ring ws-blink" cx="1270" cy="300" r="30"/><circle cx="1270" cy="300" r="7" fill="#F4F0F5"/>
       <rect class="ws-w" x="119" y="569" width="62" height="62" rx="18"/><text class="ws-wt" x="150" y="611" text-anchor="middle">W</text>
       <text class="ws-t" x="150" y="668" text-anchor="middle">${esc(s.whip)}</text>
-      <text class="ws-t" x="858" y="478">${esc(s.riot)}</text>
+      <text class="ws-t" x="792" y="495" text-anchor="end">${esc(s.riot)}</text>
       <text class="ws-t" x="1356" y="362" text-anchor="end">아직 실행 중인 게임 없음</text>
       <text class="ws-s" x="1356" y="390" text-anchor="end">VALORANT</text><text class="ws-s" x="1356" y="416" text-anchor="end">League of Legends</text>
     </svg>

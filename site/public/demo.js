@@ -72,11 +72,12 @@
     phaseLeft: 75 - ((Date.now() - selectAt) / 1000) % 75, dodgeArmed,
     players: [0, 1, 2, 3, 4].map(i => player(i,
       i === 0 ? { agent: picked, locked: lockedMe ? "locked" : picked ? "selected" : "" }
-        : i === 3 ? { locked: "selected" } : i === 4 ? { agent: "", locked: "" } : {})),
+        : i === 3 ? { locked: "selected" } : i === 4 ? { agent: "", locked: "" } : {}))
+      .concat([5, 6, 7, 8, 9].map(i => player(i, i === 8 ? { locked: "selected" } : i === 9 ? { agent: "", locked: "" } : {}))),
   });
-  const ingame = loading => ({
+  const ingame = () => ({
     state: "INGAME", me: "demo-0", matchId: "demo-match", map: mp("Ascent"), queue: "competitive",
-    players: RAW.map((_, i) => player(i, loading ? {} : { recent: recent(i), style: style(i) })),
+    players: RAW.map((_, i) => player(i, { recent: recent(i), style: style(i) })),
   });
 
   // ---- lobby
@@ -191,9 +192,8 @@
       team: LOL.slice(0, 5).map(([champ, , , pos, name], i) => ({ name, champ: i === 4 ? 0 : champ, locked: i !== 3, pos: pos.toLowerCase(), me: i === 1, rank: rank(...lolRanks[i]) })),
       enemies: [122, 254, 238, 0, 0].map((champ, i) => ({ champ, pos: ["top", "jungle", "middle", "", ""][i] })), myBans: [157, 99, 89, 266, 81], theirBans: [145, 141, 360, 517, 875], opponentGuess: 254 } };
     if (stage === "lol-end") return { ...base, phase: "EndOfGame" };
-    const load = stage === "lol-loading";
-    return { ...base, phase: "InProgress", gameId: 1, game: { mode: "소환사의 협곡", time: load ? 0 : 845, active: "Whip체험#KR1",
-      players: LOL.map(([, alias, champ, pos, name, k, d, a, cs], i) => ({ team: i < 5 ? "ORDER" : "CHAOS", alias, champ, name, pos, level: load ? 1 : 9 + (i % 4), k: load ? 0 : k, d: load ? 0 : d, a: load ? 0 : a, cs: load ? 0 : cs })),
+    return { ...base, phase: "InProgress", gameId: 1, game: { mode: "소환사의 협곡", time: 845, active: "Whip체험#KR1",
+      players: LOL.map(([, alias, champ, pos, name, k, d, a, cs], i) => ({ team: i < 5 ? "ORDER" : "CHAOS", alias, champ, name, pos, level: 9 + (i % 4), k, d, a, cs })),
       ranks: LOL.map(([champId], i) => ({ champId, rank: rank(...lolRanks[(i + 2) % 5]), met: i === 7 ? { with: 0, against: 2 } : null })) } };
   }
   function lolBuild(b) {
@@ -242,7 +242,7 @@
     const league = stage.startsWith("lol-");
     if (path === "/api/status") return { riot: true, valorant: league ? "CLOSED" : "MENUS", league: league ? "Lobby" : null, puuid: "demo-0", version: "체험판" };
     if (path === "/api/config") { if (body) merge(cfg, body); return copy(cfg); }
-    if (path === "/api/val/live") return stage === "val-select" ? pregame() : stage === "val-loading" ? ingame(true) : stage === "val-game" ? ingame(false) : { state: "MENUS", me: "demo-0" };
+    if (path === "/api/val/live") return stage === "val-select" ? pregame() : stage === "val-game" ? ingame() : { state: "MENUS", me: "demo-0" };
     if (path === "/api/val/party") return party();
     if (path === "/api/val/queue") {
       if (body.action === "join") searching = true; else if (body.action === "leave") searching = false;
@@ -306,12 +306,11 @@
   };
 
   // ---- the stage menu on the left
-  const STAGES = [["VALORANT", [["val-lobby", "로비"], ["val-select", "픽창"], ["val-loading", "게임 로딩 중"], ["val-game", "인게임"], ["val-end", "게임 오버"]]],
-    ["LEAGUE OF LEGENDS", [["lol-lobby", "로비"], ["lol-select", "픽창"], ["lol-loading", "게임 로딩 중"], ["lol-game", "인게임"], ["lol-end", "게임 오버"]]]];
+  const STAGES = [["VALORANT", [["val-lobby", "로비"], ["val-select", "픽창"], ["val-game", "인게임"], ["val-end", "게임 오버"]]],
+    ["LEAGUE OF LEGENDS", [["lol-lobby", "로비"], ["lol-select", "픽창"], ["lol-game", "인게임"], ["lol-end", "게임 오버"]]]];
   function go(id) {
     stage = id; selectAt = Date.now(); picked = ""; lockedMe = false; dodgeArmed = false; searching = false; lolSearching = false;
     document.querySelectorAll("#demo-nav button").forEach(b => b.classList.toggle("on", b.dataset.s === id));
-    document.body.classList.toggle("demo-loading", id.endsWith("loading"));
     document.querySelector("#modal").classList.add("hidden");
     closePicker();
     const league = id.startsWith("lol-");
@@ -332,10 +331,6 @@
       + `<a href="Whip-Setup.exe" target="_blank" rel="noopener">설치하기</a><a class="back" href="/" target="_top">← 홈으로</a>`;
     nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { e.stopPropagation(); ready.then(() => go(b.dataset.s)); } });
     document.body.prepend(nav);
-    const note = document.createElement("div");
-    note.id = "demo-loading";
-    note.innerHTML = `<i></i><span><b>게임 로딩 중</b> · 로딩 화면에서부터 팀과 상대의 랭크를 미리 볼 수 있어요.</span>`;
-    document.querySelector("main").prepend(note);
     ready.then(() => go("val-lobby"));
   });
 })();
