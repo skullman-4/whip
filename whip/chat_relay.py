@@ -76,7 +76,8 @@ def make_ctx():
 
 
 def ready():
-    return bool(state["ctx"] and state["host"])
+    """Certificate loaded and both servers listening: only then may the Riot Client be pointed at them."""
+    return bool(state["ctx"] and state["host"] and state["started"])
 
 
 # ------------------------------------------------------------------ config server
@@ -434,6 +435,7 @@ def start(host, fx_cfg):
     threading.Thread(target=cfg.serve_forever, daemon=True).start()
     threading.Thread(target=accept_loop, args=(s,), daemon=True).start()
     state["started"] = True
+    state["err"] = ""
     return True
 
 
@@ -481,7 +483,7 @@ def game_running():
 def launch(product="valorant", restart=False):
     """Start (or restart) the Riot Client through the relay. Refuses while a game is running."""
     if not ready():
-        raise RuntimeError("인증서가 아직 준비되지 않았어요")
+        raise RuntimeError(state["err"] or "인증서가 아직 준비되지 않았어요")
     path = riot_client_path()
     if not path:
         raise RuntimeError("Riot Client 설치 위치를 찾지 못했어요")

@@ -451,12 +451,18 @@ def relay_cert_job(force=False):
 
 
 def relay_watch():
+    checked = 0
     while True:
         try:
-            relay_cert_job()
+            host = relay_host()
+            if time.time() - checked > 6 * 3600:
+                checked = time.time()
+                relay_cert_job()
+            elif host and not chat_relay.ready() and not relay_job["running"]:
+                chat_relay.start(host, config.data["chatfx"])      # its ports were busy: try again
         except Exception as e:
             log("relay watch:", repr(e))
-        time.sleep(6 * 3600)
+        time.sleep(20)
 
 
 def riot_launch(body):
@@ -1033,12 +1039,25 @@ def build_data(b):
     return out
 
 
+class OneServer(ThreadingHTTPServer):
+    allow_reuse_address = False               # on Windows "reuse" lets two programs listen on one port
+
+
 def main():
     if "--lowered" in sys.argv:
         automation.event("security", "보안을 위해 일반 권한으로 실행 중이에요. 새 설치 파일로 다시 설치하고 install.bat을 다시 실행해 주세요")
     automation.Instalock(val).start()
     automation.LeagueAuto(lol).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    srv = None
+    for _ in range(20):                       # one Whip only: a second one would take over the page but not the relay
+        try:
+            srv = OneServer(("127.0.0.1", PORT), Handler)
+            break
+        except OSError:
+            time.sleep(0.5)                   # the one being replaced is still closing
+    if srv is None:
+        log("another Whip is already running on port %d" % PORT)
+        return
     srv.daemon_threads = True
     if "--no-overlay" not in sys.argv:
         OverlayKeeper().start()
