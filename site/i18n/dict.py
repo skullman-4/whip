@@ -255,3 +255,15 @@ t("2026년 12월 23일 전에 설치했다면 새 설치 파일로 다시 설치
   "2026年12月23日より前にインストールした場合は、新しいインストーラーで再インストールしてください。自動起動を使っている場合は <code>app\\install.bat</code> も再実行してください。セキュリティを強化しました。",
   "Si vous avez installé Whip avant le 23 décembre 2026, réinstallez-le avec le nouveau fichier d'installation. Si vous utilisez le démarrage automatique, relancez aussi <code>app\\install.bat</code>. La sécurité a été renforcée.")
 t("페이지를 찾을 수 없어요","Page not found","找不到页面","ページが見つかりません","Page introuvable")
+
+t("2026년 12월 23일 전에 설치했다면 새 설치 파일로 다시 설치해 주세요. 보안이 강화됐어요.",
+  "If you installed Whip before December 23, 2026, please install it again with the new setup file. Security has been strengthened.",
+  "如果你在 2026 年 12 月 23 日之前安装过，请用新的安装文件重新安装。安全性已加强。",
+  "2026年12月23日より前にインストールした場合は、新しいインストーラーで再インストールしてください。セキュリティを強化しました。",
+  "Si vous avez installé Whip avant le 23 décembre 2026, réinstallez-le avec le nouveau fichier d'installation. La sécurité a été renforcée.")
+t("(선택) 자동 실행","(Optional) Automatic start","（可选）开机自动启动","（任意）自動起動","(Facultatif) Démarrage automatique")
+t('설치할 때 "자동 실행"을 체크해 두면(기본으로 체크돼요) 로그인할 때 관리자 권한으로 자동 시작돼요. Python이 없으면 함께 설치해요.',
+  "If \"automatic start\" stays checked during setup (it is by default), Whip starts with admin rights when you sign in. Python is installed too if it is missing.",
+  "安装时保持勾选“自动启动”（默认勾选），登录时 Whip 会以管理员权限自动启动。如果没有 Python，会一并安装。",
+  "インストール時に「自動起動」にチェックを入れたままにすると（初期設定でオン）、ログイン時に管理者権限で自動起動します。Python がない場合は一緒にインストールします。",
+  "Si « démarrage automatique » reste coché pendant l'installation (c'est le cas par défaut), Whip démarre avec les droits d'administrateur à l'ouverture de session. Python est installé aussi s'il manque.")

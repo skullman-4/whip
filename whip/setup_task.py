@@ -44,6 +44,13 @@ def esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+def desktop_user():
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                        "[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-CimInstance Win32_ComputerSystem).UserName"],
+                       capture_output=True, text=True, encoding="utf-8", errors="ignore")
+    return r.stdout.strip()
+
+
 def install():
     if not is_admin():
         # relaunch this script elevated: the one UAC prompt
@@ -52,6 +59,8 @@ def install():
         print("UAC prompt opened" if rc > 32 else "could not elevate (rc=%s)" % rc)
         return
     user = os.environ.get("USERDOMAIN", "") + "\\" + os.environ.get("USERNAME", "")
+    if "--auto" in sys.argv:                  # from the setup program: the person at the screen, not who typed the UAC password
+        user = desktop_user() or user
     # admin rights only for files that normal programs cannot change (see trust.py)
     safe = trust.safe_to_elevate(HERE)
     level = "HighestAvailable" if safe else "LeastPrivilege"

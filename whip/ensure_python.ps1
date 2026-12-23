@@ -2,7 +2,8 @@
 # python.org build for this user only. The path found is written to %LOCALAPPDATA%\Whip\python.txt.
 #   -Check : only look; exit 1 if nothing usable (never installs)
 #   -Machine : only a Python under Program Files counts (needed to start Whip with admin rights); installs for all users
-param([switch]$Check, [switch]$Machine)
+#   -Yes     : do not ask (the setup program already did, with its checkbox)
+param([switch]$Check, [switch]$Machine, [switch]$Yes)
 $ErrorActionPreference = 'Stop'
 $ver = '3.13.17'
 $data = Join-Path $env:LOCALAPPDATA 'Whip'
@@ -47,13 +48,16 @@ if ($Check) { exit 1 }
 Add-Type -AssemblyName System.Windows.Forms
 $msg = "Whip을 실행하려면 Python이 필요해요.`n`npython.org의 공식 설치 파일(약 29MB)을 받아 내 계정에만 설치할까요?`n(관리자 권한은 필요 없어요)"
 if ($Machine) { $msg = "관리자 권한 자동 실행에는 Program Files에 설치한 Python이 필요해요.`n`npython.org의 공식 설치 파일(약 29MB)을 모든 사용자용으로 설치할까요? (관리자 확인 창이 떠요)`n`n'아니요'를 누르면 일반 권한으로 자동 실행해요." }
-if ([System.Windows.Forms.MessageBox]::Show($msg, 'Whip', 'YesNo', 'Question') -ne 'Yes') { exit 1 }
+if (-not $Yes -and [System.Windows.Forms.MessageBox]::Show($msg, 'Whip', 'YesNo', 'Question') -ne 'Yes') { exit 1 }
 
 try {
     $arch = 'amd64'
     if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { $arch = 'arm64' }
     $url = "https://www.python.org/ftp/python/$ver/python-$ver-$arch.exe"
-    $file = Join-Path ([IO.Path]::GetTempPath()) "whip-python-$ver-$arch.exe"
+    $dir = [IO.Path]::GetTempPath()
+    # run by the setup program with admin rights: keep the file where normal programs cannot swap it before it runs
+    if ($Yes) { $dir = $PSScriptRoot }
+    $file = Join-Path $dir "whip-python-$ver-$arch.exe"
     Write-Host "Python $ver 내려받는 중... (약 29MB)"
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $ProgressPreference = 'SilentlyContinue'

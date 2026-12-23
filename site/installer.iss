@@ -32,6 +32,9 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+#ifndef TEST
+Name: "autostart"; Description: "컴퓨터를 켜면 Whip 자동 실행 (관리자 권한 · Python이 없으면 함께 설치, 약 29MB)"; GroupDescription: "자동 실행"
+#endif
 
 [Files]
 Source: "..\whip\*.py"; DestDir: "{app}\app"; Flags: ignoreversion
@@ -51,6 +54,7 @@ Name: "{group}\Whip"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\app\Wh
 Name: "{group}\Whip 제거"; Filename: "{uninstallexe}"
 
 [Run]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\app\autostart.ps1"""; Tasks: autostart; StatusMsg: "자동 실행을 설정하는 중이에요. Python 설치에 몇 분 걸릴 수 있어요..."; Flags: runhidden waituntilterminated
 Filename: "{sys}\wscript.exe"; Parameters: """{app}\app\Whip.vbs"""; WorkingDir: "{app}\app"; Description: "Whip 실행"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
@@ -76,8 +80,6 @@ begin
   if (Pos('HighestAvailable', String(Xml)) = 0) or (Pos('<Arguments>-I ', String(Xml)) > 0) then exit;
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/end /tn Whip', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/delete /tn Whip /f', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  SuppressibleMsgBox('보안을 위해 예전 자동 실행 설정을 지웠어요.' + #13#10 +
-    '다시 자동 실행하려면 설치한 폴더의 app\install.bat을 실행해 주세요.', mbInformation, MB_OK, IDOK);
 end;
 #endif
 

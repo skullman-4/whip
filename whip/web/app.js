@@ -143,7 +143,7 @@ function securityNotice() {
   if (!status?.lowered || document.getElementById("secnote") || localStorage.getItem("whip-secnote")) return;
   const d = document.createElement("div");
   d.id = "secnote";
-  d.innerHTML = `<span><b>보안 안내</b> 지금은 일반 권한으로 실행 중이에요. <a href="https://whipgg.com/Whip-Setup.exe">새 설치 파일</a>로 다시 설치하고, 자동 실행을 쓰셨다면 <code>app\\install.bat</code>을 다시 실행해 주세요.</span><button type="button">닫기</button>`;
+  d.innerHTML = `<span><b>보안 안내</b> 지금은 일반 권한으로 실행 중이에요. <a href="https://whipgg.com/Whip-Setup.exe">새 설치 파일</a>로 다시 설치해 주세요.</span><button type="button">닫기</button>`;
   d.querySelector("button").onclick = () => { localStorage.setItem("whip-secnote", "1"); d.remove(); };
   document.querySelector("main").prepend(d);
 }
