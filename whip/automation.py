@@ -239,7 +239,9 @@ class LeagueAuto(threading.Thread):
         # pre-pick: hover my preferred champion on my own pick slot while the bans / other picks are still going
         my_ban_pending = any(a.get("actorCellId") == me_cell and a.get("type") == "ban" and not a.get("completed")
                              for g in s.get("actions") or [] for a in g)
-        if cfg.get("autoPick") and not my_ban_pending:        # hovering a pick while my own ban is still open can swallow the ban
+        planning = (s.get("timer") or {}).get("phase") == "PLANNING"   # "declare your champion", before the bans
+        # later, hovering a pick while my own ban is still open can swallow the ban
+        if cfg.get("autoPick") and (planning or not my_ban_pending):
             wanted_pick = list(mine.get("pick") or []) + list(fallback.get("pick") or [])
             for group in s.get("actions") or []:
                 for a in group:
@@ -249,16 +251,17 @@ class LeagueAuto(threading.Thread):
                     cur = a.get("championId") or 0
                     allowed = self.lol.pickable()
                     pre = next((c for c in wanted_pick if c not in unavailable and (not allowed or c in allowed)), None)
-                    if not pre or cur == pre or ("hover", s.get("gameId"), a["id"], pre) in self.handled:
+                    seen = ("hover", s.get("gameId"), a["id"], pre, planning)   # hover again after the bans if it did not stay
+                    if not pre or cur == pre or seen in self.handled:
                         continue
-                    self.handled.add(("hover", s.get("gameId"), a["id"], pre))
+                    self.handled.add(seen)
                     try:
                         self.lol.act(a["id"], pre, False)
                         event("league", "미리 픽(호버) %d (%s)" % (pre, role))
                     except HttpError as e:
                         event("league", "미리 픽 %d 실패: %s" % (pre, e.status))
 
-        if (s.get("timer") or {}).get("phase") == "PLANNING":
+        if planning:
             return
         for group in s.get("actions") or []:
             for a in group:
