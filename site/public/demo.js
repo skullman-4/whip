@@ -306,8 +306,8 @@
   };
 
   // ---- the stage menu on the left
-  const STAGES = [["VALORANT", [["val-lobby", "게임 돌리기 전"], ["val-select", "픽창"], ["val-loading", "게임 로딩 중"], ["val-game", "인게임"], ["val-end", "게임 오버"]]],
-    ["LEAGUE OF LEGENDS", [["lol-lobby", "게임 돌리기 전"], ["lol-select", "픽창"], ["lol-loading", "게임 로딩 중"], ["lol-game", "인게임"], ["lol-end", "게임 오버"]]]];
+  const STAGES = [["VALORANT", [["val-lobby", "로비"], ["val-select", "픽창"], ["val-loading", "게임 로딩 중"], ["val-game", "인게임"], ["val-end", "게임 오버"]]],
+    ["LEAGUE OF LEGENDS", [["lol-lobby", "로비"], ["lol-select", "픽창"], ["lol-loading", "게임 로딩 중"], ["lol-game", "인게임"], ["lol-end", "게임 오버"]]]];
   function go(id) {
     stage = id; selectAt = Date.now(); picked = ""; lockedMe = false; dodgeArmed = false; searching = false; lolSearching = false;
     document.querySelectorAll("#demo-nav button").forEach(b => b.classList.toggle("on", b.dataset.s === id));
