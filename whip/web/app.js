@@ -208,13 +208,13 @@ renderers.live = async force => {
   else el.innerHTML = waitingView();
 };
 function closePost() { postMatch = null; lastIngameId = null; liveSig = ""; renderers.live(true); window.scrollTo(0, 0); }
-// three waiting screens, one picked at random each time the wait begins (it stays put while you are waiting)
+// three animated waiting screens, one picked at random each time the wait begins (it stays put while you are waiting)
 const WHIP_DOWN = "Whip 서버에 연결할 수 없어요";
 let waitPick = null;
 const waitKey = () => "wait:" + (status.riotError === WHIP_DOWN ? "down" : status.riot ? "ok" : "no");
-function waitHead(brand) {
+function waitHead() {
   const sound = ((setCfg || {}).ui || {}).sound !== false;
-  return `<header class="ws-head"><span class="ws-brand">${brand}</span><div>
+  return `<header class="ws-head"><span class="ws-brand">WhipGG</span><div>
     <button type="button" class="ws-sound" aria-label="소리" title="사운드" onclick="toggleSound()">${sound ? IC.sound : IC.mute}</button>
     <button type="button" aria-label="Riot 클라이언트 연결" title="Riot 클라이언트 연결" onclick="riotConnect()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg></button>
     <button type="button" aria-label="설정" title="설정" onclick="openSettings()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
@@ -222,54 +222,258 @@ function waitHead(brand) {
 }
 function waitingView() {
   if (waitPick === null) waitPick = Math.floor(Math.random() * 3);
-  const ok = !!status.riot, down = status.riotError === WHIP_DOWN;
+  const down = status.riotError === WHIP_DOWN, ok = !!status.riot && !down;
   const whip = down ? "Whip이 꺼져 있어요" : "Whip 준비 완료";
-  const riot = down ? "바탕화면의 Whip 아이콘으로 켜 주세요" : ok ? "라이엇 클라이언트 연결 완료" : "Riot Client 로그인 대기 중";
-  const game = down ? "바탕화면의 Whip 아이콘으로 켜 주세요" : ok ? "아직 실행 중인 게임 없음" : "Riot Client 로그인 대기 중";
-  return [waitLine, waitTwo, waitMono][waitPick]({ ok, down, whip, riot, game });
+  const riot = down ? "바탕화면의 Whip 아이콘으로 켜 주세요" : ok ? "Riot Client 연결 완료" : "Riot Client 연결 대기 중";
+  wsStart();
+  return [waitLine, waitTwo, waitMono][waitPick]({ ok, down, whip, riot });
 }
-// A: a line from Whip to the Riot Client to the game
+// A: a rope from Whip to the Riot Client, cracked like a whip, then a dashed trail to the game
 function waitLine(s) {
-  const on = s.ok && !s.down, first = "M150 600C360 600 420 270 640 320C750 345 790 425 825 489";
-  return `<div class="ws ws-a ${s.down ? "down" : ""}">${waitHead("WhipGG")}
-    <svg class="ws-map" viewBox="40 190 1360 500" preserveAspectRatio="xMidYMid meet" fill="none" role="img" aria-label="${esc(s.whip + ", " + s.riot)}">
-      <path class="ws-todo" d="M825 489C860 552.5 890 600 980 560C1160 480 1120 300 1270 300"/>
-      <path class="${on ? "ws-done" : "ws-todo"}" d="${first}"/>
-      ${on ? `<path class="ws-run" d="${first}" pathLength="100"/>
-        <circle class="ws-dot" cx="825" cy="489" r="19"/><path class="ws-check" d="M818 489.500l5 5 9.500-10.500"/>`
-        : `<circle class="ws-ring ws-blink" cx="825" cy="489" r="19"/>`}
-      <circle class="ws-ring ws-blink" cx="1270" cy="300" r="30"/><circle cx="1270" cy="300" r="7" fill="#F4F0F5"/>
-      <rect class="ws-w" x="119" y="569" width="62" height="62" rx="18"/><text class="ws-wt" x="150" y="611" text-anchor="middle">W</text>
-      <text class="ws-t" x="150" y="668" text-anchor="middle">${esc(s.whip)}</text>
-      <text class="ws-t" x="792" y="495" text-anchor="end">${esc(s.riot)}</text>
-      <text class="ws-t" x="1356" y="362" text-anchor="end">아직 실행 중인 게임 없음</text>
-      <text class="ws-s" x="1356" y="390" text-anchor="end">VALORANT</text><text class="ws-s" x="1356" y="416" text-anchor="end">League of Legends</text>
-    </svg>
-    <div class="ws-list"><b>${esc(s.whip)}</b><b>${esc(s.riot)}</b><span>VALORANT 또는 League of Legends를 실행해 주세요</span></div></div>`;
-}
-// B: the two games side by side
-function waitTwo(s) {
-  return `<div class="ws ws-b">${waitHead("Whip")}
-    <div class="ws-games">
-      <section class="ws-val" aria-label="VALORANT"><svg viewBox="0 0 600 600" aria-hidden="true">
-          <g class="ws-turn"><circle cx="300" cy="300" r="250" stroke-dasharray="180 82"/><circle cx="300" cy="300" r="170" stroke-dasharray="60 29"/></g>
-          <path d="M300 20v190M300 390v190M20 300h190M390 300h190" stroke-width="10"/></svg>
-        <div><h2>VALORANT</h2><p>${s.down ? "Whip을 켜 주세요" : "실행을 기다리는 중"}</p></div></section>
-      <section class="ws-lol" aria-label="League of Legends"><svg viewBox="0 0 600 600" aria-hidden="true">
-          <path d="M60 540V110a50 50 0 0 1 50-50h430M60 540h430a50 50 0 0 0 50-50V60M60 540L540 60" stroke-width="10"/>
-          <path class="ws-flow" d="M130 130L470 470" stroke-width="6" stroke-dasharray="40 20"/>
-          <circle cx="60" cy="540" r="34" stroke-width="10"/><circle cx="540" cy="60" r="34" stroke-width="10"/></svg>
-        <div><h2>League of Legends</h2><p>${s.down ? "Whip을 켜 주세요" : "실행을 기다리는 중"}</p></div></section>
+  const strand = (i, w, o) => `<path data-s="${i}" d="M150 600C360 ${600 - i * 8} 420 ${270 - i * 16} 640 ${320 - i * 16}C750 ${345 - i * 16} 790 ${425 - i * 8} 825 489" stroke-width="${w}" opacity="${o}"/>`;
+  return `<div class="ws ws-a ${s.down ? "down" : ""}" data-kind="a" data-ok="${s.ok ? 1 : ""}"><div class="ws-stage">${waitHead()}
+    <div class="ws-core">
+      <div class="ws-glow" data-k="glow"></div>
+      <svg class="ws-map" viewBox="0 0 1440 820" fill="none" role="img" aria-label="${esc(s.whip + ", " + s.riot)}">
+        <path data-k="tail" class="ws-tail" d="M825 489C860 552.5 890 600 980 560C1160 480 1120 300 1270 300"/>
+        <g class="ws-strands">${strand(5, 1.5, .16)}${strand(4, 2, .22)}${strand(3, 2.5, .3)}${strand(2, 3, .42)}${strand(1, 4, .6)}${strand(0, 8, .7)}</g>
+        <path data-k="hot" d="M150 600" stroke="#fff" stroke-width="9" opacity="0"/>
+        <circle data-k="ring1" class="ws-acc" cx="825" cy="489" r="20" stroke-width="4" opacity="0"/>
+        <g data-k="node">${s.ok
+          ? `<circle cx="825" cy="489" r="22" fill="#F4F4F8" stroke="#0B0C11" stroke-width="6"/><path d="M816.500 489.500l6 6 11-12" stroke="#0B0C11" stroke-width="3.500"/>`
+          : `<circle cx="825" cy="489" r="25" fill="#0B0C11"/><circle class="ws-acc" cx="825" cy="489" r="18" stroke-width="4"/><circle cx="825" cy="489" r="6" fill="#F4F4F8"/>`}</g>
+        <circle data-k="scout" cx="980" cy="560" r="6" fill="#fff" opacity="0"/>
+        <circle data-k="echo" cx="1270" cy="300" r="34" stroke="#F4F0F5" stroke-width="1.500" opacity="0"/>
+        <circle data-k="dash" cx="1270" cy="300" r="34" stroke="#F4F0F5" stroke-width="2.500" stroke-dasharray="5 9"/>
+        <circle data-k="core" cx="1270" cy="300" r="8" fill="#F4F0F5"/>
+      </svg>
+      <div class="ws-up ws-riot">${esc(s.riot)}</div>
+      <div class="ws-pop ws-logo"><div data-k="logo">W</div></div>
+      <div class="ws-up ws-whip">${esc(s.whip)}</div>
+      <div class="ws-up ws-game"><b>아직 실행 중인 게임 없음</b><span>VALORANT<br>League of Legends</span></div>
     </div>
-    <footer><strong>${esc(s.whip)}</strong><span>${esc(s.down ? s.game : s.ok ? "먼저 켜지는 게임을 자동으로 인식해요." : s.game)}</span></footer></div>`;
+    <div class="ws-list"><b>${esc(s.whip)}</b><b>${esc(s.riot)}</b><span>VALORANT 또는 League of Legends를 실행해 주세요</span></div></div></div>`;
 }
-// C: black and white
+// B: the two games side by side; a practice target on one side, minions on the other
+function waitTwo(s) {
+  const state = s.down ? "Whip을 켜 주세요" : "실행을 기다리는 중";
+  const minions = WS_DOTS.map(d => `<circle data-m="${d.key}" r="9" fill="${d.side ? "#FF8A8F" : "#8FD0FF"}"/>`).join("");
+  return `<div class="ws ws-b" data-kind="b"><div class="ws-stage">
+    <div class="ws-inl"><section class="ws-val" data-k="left" aria-label="VALORANT"><div class="ws-band"></div>
+      <svg class="ws-range" viewBox="0 0 1440 820" fill="none" aria-hidden="true">
+        <g data-k="target" transform="translate(400 300)"><circle r="30" fill="#7E1D28"/><circle r="30" stroke="#F3A9B0" stroke-width="4"/><circle r="9" fill="#F3A9B0"/></g>
+        <circle data-k="hit" cx="400" cy="300" r="30" stroke="#fff" stroke-width="6" opacity="0"/>
+        <path data-k="shards" d="M400 300" stroke="#fff" stroke-width="7" opacity="0"/>
+        <g data-k="aim" transform="translate(400 300)" stroke="#fff" stroke-width="9"><path data-k="aN" d="M0-30V-78"/><path data-k="aS" d="M0 30V78"/><path data-k="aW" d="M-30 0H-78"/><path data-k="aE" d="M30 0H78"/><circle r="5" fill="#fff" stroke="none"/></g>
+      </svg>
+      <div class="ws-up ws-name"><h2>VALORANT</h2><p>${state}</p></div></section></div>
+    <div class="ws-inr"><section class="ws-lol" data-k="right" aria-label="League of Legends"><div class="ws-band ws-back"></div>
+      <svg class="ws-rift" viewBox="0 0 600 600" fill="none" stroke="#4A72B2" stroke-width="14" stroke-linecap="round" aria-hidden="true">
+        <path d="M60 540V110a50 50 0 0 1 50-50h430M60 540h430a50 50 0 0 0 50-50V60M60 540L540 60"/>
+        <path data-k="river" d="M130 130L470 470" stroke="#6FA8E8" stroke-width="8" stroke-dasharray="34 26"/>
+        ${[74, 300, 526].map((v, i) => `<circle data-k="c${i}" cx="${v}" cy="${v}" r="10" stroke="#fff" stroke-width="5" opacity="0"/>`).join("")}
+        <g stroke="none">${minions}</g>
+        <circle data-k="n0" cx="60" cy="540" r="36" fill="#17325C" stroke="#8FD0FF" stroke-width="12"/><circle data-k="n1" cx="540" cy="60" r="36" fill="#17325C" stroke="#FF8A8F" stroke-width="12"/>
+      </svg>
+      <div class="ws-up ws-name"><h2>League of Legends</h2><p>${state}</p></div></section></div>
+    ${waitHead()}
+    <footer><div><span>${esc(s.whip)}</span><span>${esc(s.riot)}</span></div><em>게임을 자동으로 인식해요.</em></footer></div></div>`;
+}
+// C: black and white; a pixel icon and a word that change every three seconds
 function waitMono(s) {
-  return `<div class="ws ws-c">${waitHead("Whip")}
-    <h1>게임<br><span>대기 중</span></h1>
-    <div class="ws-bar"><i></i></div>
-    <footer><div><strong>${esc(s.whip)}</strong><br><span>${esc(s.game)}</span></div>
-      <div class="r">VALORANT나 League of Legends를 실행하면<br>Whip이 자동으로 인식해요.</div></footer></div>`;
+  let cells = "";
+  for (let r = 0; r < 11; r++) for (let c = 0; c < 13; c++)
+    cells += `<i style="left:${c * 40 + 1}px;top:${r * 40 + 1}px;transition-delay:${(c + 10 - r) * 24}ms;transform:scale(${WS_ICONS[0][r][c] === "#" ? 1 : 0})"></i>`;
+  return `<div class="ws ws-c" data-kind="c"><div class="ws-stage">
+    <div class="ws-trail">${"<i></i>".repeat(16)}</div>
+    <div class="ws-pixels">${cells}</div>
+    ${waitHead()}
+    <h1 aria-label="게임 대기 중"><span class="ws-l1" aria-hidden="true"><span class="ws-rise">게임</span></span>
+      <span class="ws-wipe" aria-hidden="true"><span class="ws-box">${["대기 중", "찾는 중", "승리를 위해"].map((w, i) => `<span class="ws-word" style="transform:translateY(${i ? 115 : 0}%)">${w}</span>`).join("")}</span></span></h1>
+    <footer><div class="ws-track"><i></i></div><div class="ws-foot"><div><div><span>${esc(s.whip)}</span><span>${esc(s.riot)}</span></div>${s.down ? "" : `<em>아직 실행 중인 게임 없음</em>`}</div>
+      <p>VALORANT나 League of Legends를 실행하면<br>Whip이 자동으로 인식해요.</p></div></footer></div></div>`;
+}
+const WS_ICONS = [
+  [".............", "..##.....##..", ".###########.", "###.#####.###", "##...###.#.##", "###.#####.###", "#############", "####.....####", "###.......###", ".............", "............."],
+  ["......#......", "...#######...", "..##..#..##..", ".##...#...##.", ".#.........#.", "####..#..####", ".#.........#.", ".##...#...##.", "..##..#..##..", "...#######...", "......#......"],
+  [".............", "##.........##", "##.........##", "##...###...##", "##...###...##", "##..##.##..##", "##..##.##..##", ".####...####.", ".####...####.", "..##.....##..", "............."],
+  ["..........###", ".........####", "........####.", ".......####..", "......####...", ".##..####....", "..#.####.....", "..#####......", "...###.......", "..##.##......", "###...##....."]];
+const WS_DOTS = [];
+for (let lane = 0; lane < 3; lane++) for (let side = 0; side < 2; side++) for (let i = 0; i < 4; i++) WS_DOTS.push({ key: lane + "-" + side + "-" + i, lane, side, i });
+
+// one animation loop for whichever waiting screen is on the page; it stops when the screen is gone
+let wsLoop = 0, wsNow = null;
+function wsStart() { if (!wsLoop) wsLoop = requestAnimationFrame(wsTick); }
+function wsTick(now) {
+  const el = document.querySelector(".ws");
+  if (!el) { wsLoop = 0; wsNow = null; return; }
+  wsLoop = requestAnimationFrame(wsTick);
+  if (!el.getClientRects().length) return;              // another tab is showing
+  if (!wsNow || wsNow.el !== el) wsNow = wsInit(el, now);
+  const w = wsNow, dt = Math.max(0, Math.min(.05, (now - w.last) / 1000));
+  w.last = now;
+  wsFit(w);
+  const still = document.body.classList.contains("perfmode") || matchMedia("(prefers-reduced-motion:reduce)").matches;
+  if (still && w.drawn) return;
+  w.drawn = true;
+  w.draw(still ? 0 : (now - w.t0) / 1000, still ? 0 : dt, still);
+}
+// the designs are 1440×820: scale them to the window and let the stage grow in the spare direction
+function wsFit(w) {
+  const W = w.el.clientWidth, H = w.el.clientHeight;
+  if (w.W === W && w.H === H) return;
+  w.W = W; w.H = H; w.drawn = false;
+  const small = W <= 720, k = small ? 1 : Math.min(W / 1440, H / 820), st = w.el.firstElementChild;
+  w.k = k; w.sw = W / k; w.sh = H / k;
+  st.style.width = w.sw + "px"; st.style.height = w.sh + "px"; st.style.transform = k === 1 ? "" : `scale(${k})`;
+  w.el.style.setProperty("--dx", (w.sw - 1440) / 2 + "px");
+  w.el.style.setProperty("--dy", (w.sh - 820) / 2 + "px");
+  w.el.style.setProperty("--fit", Math.min(1, W / 1440));
+}
+function wsInit(el, now) {
+  const w = { el, t0: now, last: now, k: 1, p: { x: 0, y: 0, on: false }, K: {} };
+  el.querySelectorAll("[data-k]").forEach(n => { w.K[n.getAttribute("data-k")] = n; });
+  wsFit(w);
+  // pointer position in design units, measured from the element that holds the drawing
+  const origin = el.querySelector(el.dataset.kind === "a" ? ".ws-core" : ".ws-stage");
+  el.onpointermove = e => {
+    const r = origin.getBoundingClientRect();
+    w.p = { x: (e.clientX - r.left) / w.k, y: (e.clientY - r.top) / w.k, on: true };
+    if (w.move) w.move();
+  };
+  el.onpointerleave = () => { w.p.on = false; };
+  ({ a: wsLine, b: wsTwo, c: wsMono })[el.dataset.kind](w);
+  return w;
+}
+const wsSet = (n, o) => { for (const a in o) n.setAttribute(a, o[a]); };
+function wsLine(w) {
+  const bez = (s, t) => { const m = 1 - t; return [0, 1].map(i => m * m * m * s[0][i] + 3 * m * m * t * s[1][i] + 3 * m * t * t * s[2][i] + t * t * t * s[3][i]); };
+  const sample = (segs, n) => segs.flatMap((s, j) => Array.from({ length: n + (j ? 0 : 1) }, (_, i) => bez(s, (i + (j ? 1 : 0)) / n)));
+  const L = sample([[[150, 600], [360, 600], [420, 270], [640, 320]], [[640, 320], [750, 345], [790, 425], [825, 489]]], 36);
+  const T = sample([[[825, 489], [860, 552.5], [890, 600], [980, 560]], [[980, 560], [1160, 480], [1120, 300], [1270, 300]]], 60);
+  const N = L.length - 1, K = w.K, strands = [...w.el.querySelectorAll("[data-s]")].map(n => [n, +n.dataset.s]);
+  const ok = !!w.el.dataset.ok, path = a => "M" + a.map(v => v[0].toFixed(1) + " " + v[1].toFixed(1)).join("L");
+  let pull = 0;
+  w.draw = (time, dt, still) => {
+    const c = still ? 4.5 : time % 7, t = time, p = w.p;
+    pull += ((p.on ? 1 : 0) - pull) * .08;
+    // c seconds: 0~0.45 wind up, 0.45~2.25 the wave runs along the rope, 2.25 it lands
+    const wind = c < .45 ? Math.sin(c / .45 * Math.PI / 2) : Math.max(0, 1 - (c - .45) / .6);
+    const q = (c - .45) / 1.8, head = q > 0 && q < 1.15 ? Math.pow(q, 1.2) : -1, after = c - 2.25;
+    const pts = s => L.map((pt, i) => {
+      const u = i / N, a = L[Math.max(0, i - 1)], b = L[Math.min(N, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, env = Math.sin(Math.PI * u);
+      let d = env * ((3 + s * 2.5) * Math.sin(u * 6 - t * 1.1 - s * .4) + s * 8) + env * wind * (-8 + s);
+      if (head >= 0) { const g = (u - head + s * .035) / .15; d += Math.exp(-g * g) * env * (20 - s * 2); }
+      let x = pt[0] + dy / l * d, y = pt[1] - dx / l * d;
+      if (pull > .01) { const ex = p.x - x, ey = p.y - y, f = Math.exp(-(ex * ex + ey * ey) / 30000) * env * pull * .25; x += ex * f; y += ey * f; }
+      return [x, y];
+    });
+    let main;
+    strands.forEach(([n, s]) => { const a = pts(s); if (s === 0) main = a; n.setAttribute("d", path(a)); });
+    const e = Math.round(Math.min(1, head) * N), b = Math.max(0, e - 12);
+    if (head > 0 && e > b) wsSet(K.hot, { d: path(main.slice(b, e + 1)), opacity: Math.min(1, q * 6, Math.max(0, (1.15 - q) * 5)).toFixed(2) });
+    else wsSet(K.hot, { opacity: 0 });
+    K.glow.style.opacity = (.1 + (after > 0 ? Math.min(1, after * 2.5) * Math.exp(-after * .9) : 0) * .05).toFixed(3);
+    K.logo.style.transform = `rotate(${(-wind * 3).toFixed(2)}deg)`;
+    const v = after / 1.6;
+    wsSet(K.ring1, v > 0 && v < 1 ? { r: (20 + (1 - Math.pow(1 - v, 3)) * 32).toFixed(1), opacity: ((1 - v) * .55).toFixed(2) } : { opacity: 0 });
+    const sc = 1 + (after > 0 && after < 1 ? Math.sin(after * Math.PI) * .08 : 0);
+    K.node.setAttribute("transform", `translate(825 489) scale(${sc.toFixed(3)}) translate(-825 -489)`);
+    // once the client is connected, a signal goes looking for the game
+    const g = (after - .1) / 1.5;
+    if (ok && g > 0 && g < 1) { const pt = T[Math.round(g * g * (3 - 2 * g) * (T.length - 1))]; wsSet(K.scout, { cx: pt[0].toFixed(1), cy: pt[1].toFixed(1), opacity: Math.min(1, g * 8, (1 - g) * 8).toFixed(2) }); }
+    else wsSet(K.scout, { opacity: 0 });
+    const x = ok ? after - 1.55 : -1;
+    wsSet(K.echo, x > 0 && x < 1 ? { r: (34 + (1 - Math.pow(1 - x, 3)) * 44).toFixed(1), opacity: ((1 - x) * .8).toFixed(2) } : { opacity: 0 });
+    K.dash.setAttribute("transform", `rotate(${(t * 12 % 360).toFixed(1)} 1270 300)`);
+    K.core.setAttribute("r", (8 + Math.sin(t * 2.4) * 1.5 + (x > 0 ? Math.exp(-x * 5) : 0) * 7).toFixed(1));
+    K.tail.setAttribute("stroke-dashoffset", (-t * 18 % 15).toFixed(1));
+  };
+}
+function wsTwo(w) {
+  const K = w.K, spots = [[400, 300], [190, 210], [560, 220], [470, 440], [230, 410], [600, 370], [340, 190], [150, 330]];
+  const dots = WS_DOTS.map(d => [w.el.querySelector(`[data-m="${d.key}"]`), d]);
+  const lane = (l, t) => {
+    if (l === 1) return [60 + 480 * t, 540 - 480 * t];
+    let x, y;
+    if (t < .45) { x = 60; y = 540 - 430 * t / .45; }
+    else if (t > .55) { x = 110 + 430 * (t - .55) / .45; y = 60; }
+    else { const a = (t - .45) / .1 * Math.PI / 2; x = 110 - 50 * Math.cos(a); y = 110 - 50 * Math.sin(a); }
+    return l === 0 ? [x, y] : [600 - y, 600 - x];
+  };
+  let seam = null, ax = 330, ay = 330, spread = 0, spot = 0, born = 0, shot = -9, hx = 400, hy = 300;
+  w.draw = (t, dt, still) => {
+    // the middle line sways, and gives way to the side the pointer is on
+    const mid = w.sw / 2, dy = (w.sh - 820) / 2, small = w.W <= 720;
+    if (seam === null || still) seam = mid;
+    const p = { x: w.p.x, y: w.p.y - dy, on: w.p.on && !small };
+    const want = p.on ? (p.x < seam ? mid + 66 : mid - 56) : mid + (still ? 0 : Math.sin(t * .7) * 34 + Math.sin(t * 1.7) * 8);
+    seam += (want - seam) * (1 - Math.exp(-dt * 5));
+    K.left.style.clipPath = small ? "" : `polygon(0 0,${seam + 72}px 0,${seam - 72}px 100%,0 100%)`;
+    K.right.style.clipPath = small ? "" : `polygon(${seam + 78}px 0,100% 0,100% 100%,${seam - 66}px 100%)`;
+    // shooting practice: the crosshair finds the target by itself, or follows the pointer
+    const sp = spots[spot], age = t - born, mine = p.on && p.x < seam && p.y < 560;
+    const tx = mine ? p.x : age > .25 ? sp[0] : ax, ty = mine ? p.y : age > .25 ? sp[1] : ay, f = 1 - Math.exp(-dt * (mine ? 18 : 8));
+    ax += (tx - ax) * f; ay += (ty - ay) * f;
+    if (!still && Math.hypot(ax - sp[0], ay - sp[1]) < (mine ? 30 : 5) && age > (mine ? .3 : 1)) { hx = sp[0]; hy = sp[1]; shot = t; born = t + .45; spot = (spot + 1) % spots.length; }
+    const since = t - shot, a2 = still ? 9 : t - born, ns = spots[spot], o = a2 / .35 - 1;
+    const g = a2 <= 0 ? 0 : a2 < .35 ? 1 + 2.7 * o * o * o + 1.7 * o * o : 1 + Math.sin(a2 * 5) * .04;
+    K.target.setAttribute("transform", `translate(${ns[0]} ${ns[1]}) scale(${Math.max(0, g).toFixed(3)})`);
+    const h = since / .5;
+    if (h < 1) {
+      const z = 1 - Math.pow(1 - h, 3); let d = "";
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + .4, r1 = 34 + z * 66, r0 = 34 + z * z * 66;
+        d += `M${(hx + Math.cos(a) * r0).toFixed(1)} ${(hy + Math.sin(a) * r0).toFixed(1)}L${(hx + Math.cos(a) * r1).toFixed(1)} ${(hy + Math.sin(a) * r1).toFixed(1)}`;
+      }
+      wsSet(K.shards, { d, opacity: (1 - h).toFixed(2) });
+      wsSet(K.hit, { cx: hx, cy: hy, r: (30 + z * 40).toFixed(1), opacity: (1 - h).toFixed(2) });
+    } else { wsSet(K.shards, { opacity: 0 }); wsSet(K.hit, { opacity: 0 }); }
+    const kick = since < 1 ? Math.exp(-since * 7) * 30 : 0;
+    spread += (Math.min(26, Math.hypot(tx - ax, ty - ay) * .14) + kick - spread) * .45;
+    const e = spread.toFixed(1);
+    K.aim.setAttribute("transform", `translate(${ax.toFixed(1)} ${(ay - kick * .5).toFixed(1)})`);
+    K.aN.setAttribute("transform", `translate(0 ${-e})`); K.aS.setAttribute("transform", `translate(0 ${e})`);
+    K.aW.setAttribute("transform", `translate(${-e} 0)`); K.aE.setAttribute("transform", `translate(${e} 0)`);
+    // minimap
+    const tm = still ? 1.6 : t;
+    dots.forEach(([n, d]) => {
+      const u = (tm * .045 + d.i * .125 + d.lane * .04) % .5, q = lane(d.lane, d.side ? 1 - u : u);
+      wsSet(n, { cx: q[0].toFixed(1), cy: q[1].toFixed(1), r: (9 * Math.min(1, u * 14, (.5 - u) * 45)).toFixed(1) });
+    });
+    for (let l = 0; l < 3; l++) {
+      const v = ((tm * .045 + l * .04) % .125) / .045 / .8;
+      wsSet(K["c" + l], v < 1 && !still ? { r: (10 + (1 - Math.pow(1 - v, 3)) * 46).toFixed(1), opacity: (1 - v).toFixed(2) } : { opacity: 0 });
+    }
+    K.river.setAttribute("stroke-dashoffset", (-t * 34 % 60).toFixed(1));
+    K.n0.setAttribute("r", (36 + Math.sin(t * 2.6) * 4).toFixed(1));
+    K.n1.setAttribute("r", (36 - Math.sin(t * 2.6) * 4).toFixed(1));
+  };
+}
+function wsMono(w) {
+  const cells = [...w.el.querySelectorAll(".ws-pixels i")], words = [...w.el.querySelectorAll(".ws-word")], box = w.el.querySelector(".ws-box");
+  const trail = [...w.el.querySelectorAll(".ws-trail i")];
+  let step = -1, ti = 0, last = "";
+  w.draw = t => {
+    const i = Math.floor(t / 3) % 4, word = [0, 1, 0, 2][i], prev = [0, 1, 0, 2][(i + 3) % 4];
+    const width = words[word].offsetWidth;
+    if (width) box.style.width = width + parseFloat(getComputedStyle(words[word]).left) * 2 + 8 + "px";
+    if (i === step) return;
+    cells.forEach((c, n) => { c.style.transform = `scale(${WS_ICONS[i][Math.floor(n / 13)][n % 13] === "#" ? 1 : 0})`; });
+    if (step >= 0) words.forEach((el, n) => { el.style.transform = `translateY(${n === word ? 0 : n === prev ? -115 : 115}%)`; });
+    step = i;
+    w.drawn = false;
+  };
+  // the grid square under the pointer lights up and fades
+  w.move = () => {
+    const x = Math.floor(w.p.x / 40), y = Math.floor(w.p.y / 40);
+    if (last === x + "," + y || document.body.classList.contains("perfmode")) return;
+    last = x + "," + y;
+    const n = trail[ti++ % 16];
+    n.style.left = x * 40 + 1 + "px"; n.style.top = y * 40 + 1 + "px";
+    n.animate([{ opacity: .34 }, { opacity: 0 }], { duration: 900, easing: "ease-out" });
+  };
 }
 
 // no Riot Client (closed, signed out, connection lost) always looks like the waiting screen
