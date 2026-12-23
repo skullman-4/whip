@@ -1192,6 +1192,12 @@ function lolGameView(g) {
     return `<div class="gv-row">${card(a, false)}<div class="gv-mid"><span>${POS_ICON[pos(a || e)] || ""}</span>${d === null ? "" : `<small class="${d > 0 ? "up" : d < 0 ? "dn" : ""}">${d > 0 ? "+" : ""}${d}</small>`}</div>${card(e, true)}</div>`;
   }).join("");
   const id = mine ? idOf(mine) : null;
+  // the same OP.GG matchup build panel as in champion select, fed from the live game
+  const mineId = mine ? idOf(mine) : null;
+  const foes = E.map(p => ({ champ: idOf(p) || 0, pos: pos(p) })).filter(e => e.champ);
+  const buildCtx = { me: { champ: mineId, pos: mine ? pos(mine) : "" }, enemies: foes,
+    opponentGuess: (foes.find(e => mine && e.pos && e.pos === pos(mine)) || {}).champ || 0, live: true };
+  window.__lastCs = buildCtx;
   const diff = ka - ke, state = Math.abs(diff) < 4 ? "접전" : diff > 0 ? "우세" : "열세";
   return `<section class="gv-hero" style="--sp:url('${id ? splash(id) : ""}')">
       <div class="gv-hl"><div class="g-tags"><span class="live"><i></i>LIVE</span><span>${esc((g.mode || "").toUpperCase())}</span><span>${dur(g.time)}</span></div>
@@ -1204,6 +1210,7 @@ function lolGameView(g) {
     </section>
     <div class="gv-heads"><span class="a">● 우리 팀</span><span class="e">상대 팀 ●</span></div>
     <div class="gv-rows">${rows}</div>
+    <div class="cs-mid card gv-build" id="cs-build">${buildPanel(buildCtx)}</div>
     <div class="row" style="margin-top:14px"><button class="btn" onclick="lolOpenLast()">지난 경기 분석</button></div>`;
 }
 async function lolLobby(action) { try { await api("/api/lol/lobby", { action }); lolSig = ""; renderers.lol(); } catch (e) { toast("실패: " + e.message); } }
@@ -1961,6 +1968,29 @@ async function loadLolStatic() {
   for (const st of styles.styles || []) D.styles[st.id] = { name: st.name, icon: cdPath(st.iconPath) };
   for (const sp of spells) D.spells[sp.id] = { name: sp.name, icon: cdPath(sp.iconPath) };
 }
+
+// ---- OP.GG champion-page details under the matchup build: tier, skill order, item stages, counters
+function mbExtra(x) {
+  if (!x) return "";
+  const num = n => (n || 0).toLocaleString();
+  const itemRow = it => `<div class="mx-it"><span class="mx-ic">${(it.ids || []).map(id => `<img class="itm" src="${itemIcon(id)}">`).join(`<i class="arr">›</i>`)}</span>
+    <span class="mx-st"><small>승률</small><b class="${it.win >= 50 ? "up" : "down"}">${it.win}%</b></span><span class="mx-st"><small>픽률</small><b>${it.pick}%</b></span>
+    <span class="mx-g">${num(it.play)} 게임</span></div>`;
+  const stage = (title, list) => list && list.length ? `<div class="mx-col"><h4>${title}</h4>${list.map(itemRow).join("")}</div>` : "";
+  const cnt = (title, list, cls) => list && list.length ? `<div class="mx-cnt ${cls}"><h4>${title}</h4><div class="mx-cl">${list.map(c => `<div class="mx-c">
+    <img src="${champIcon(c.champ)}" alt=""><b>${esc(c.name || "")}</b><span class="${c.win >= 50 ? "up" : "down"}">${c.win}%</span><small>${num(c.play)} 게임</small></div>`).join("")}</div></div>` : "";
+  const order = x.skillOrder || [];
+  const TIER = { 1: "OP", 2: "1티어", 3: "2티어", 4: "3티어", 5: "4티어", 6: "5티어" };
+  return `<div class="mx">
+    ${x.tier ? `<div class="mx-stats"><span class="mx-tier t${x.tier}">${TIER[x.tier] || x.tier + "티어"}</span>
+      <div><small>승률</small><b>${x.win}%</b></div><div><small>픽률</small><b>${x.pick}%</b></div><div><small>밴률</small><b>${x.ban}%</b></div>
+      <div><small>KDA</small><b>${x.kda ?? "-"}</b></div><div><small>표본</small><b>${num(x.play)}</b></div></div>` : ""}
+    ${order.length ? `<div class="mx-sec"><h4>스킬 빌드 <small>${x.skillWin}% · ${num(x.skillPlay)} 게임</small></h4>
+      <div class="mx-sk">${order.map((k, i) => `<span class="skc ${k}" title="${i + 1}레벨"><i>${i + 1}</i>${k}</span>`).join("")}</div></div>` : ""}
+    ${x.core ? `<div class="mx-sec"><h4>코어 아이템</h4>${itemRow(x.core)}</div>` : ""}
+    <div class="mx-stages">${stage("4번째 아이템", x.item4)}${stage("5번째 아이템", x.item5)}${stage("6번째 아이템", x.item6)}</div>
+    <div class="mx-cnts">${cnt("유리한 챔피언", x.strong, "good")}${cnt("불리한 챔피언", x.weak, "bad")}</div></div>`;
+}
 function buildPanel(c) {
   const me = c.me || {};
   const all = !!BUILD.all;                                   // "vs 전체": the usual build against everyone
@@ -1968,7 +1998,8 @@ function buildPanel(c) {
   const key = me.champ && (opp || all) && me.pos ? `${me.champ}-${opp || 0}-${me.pos}` : null;
   if (key && key !== BUILD.key && !BUILD.loading) fetchBuild(me.champ, opp, me.pos, key);
   const head = `<div class="mb-head"><span class="bar"></span><h2>매치업 빌드</h2><span class="sub">OP.GG</span></div>`;
-  if (!me.champ) return head + `<div class="mb-empty">챔피언을 고르면 매치업 빌드가 나와요.</div>`;
+  if (!me.champ) return head + `<div class="mb-empty">${c.live ? "내 챔피언을 아직 확인하지 못했어요." : "챔피언을 고르면 매치업 빌드가 나와요."}</div>`;
+  if (false) return head + `<div class="mb-empty">챔피언을 고르면 매치업 빌드가 나와요.</div>`;
   if (!me.pos) return head + `<div class="mb-empty">라인이 정해지지 않은 모드라 매치업 빌드를 고를 수 없어요.</div>`;
   if (!opp && !all) return head + `<div class="mb-empty">상대 챔피언이 공개되면 맞춤 빌드가 나와요.<br><button class="btn" onclick="BUILD.all=true;lolSig='';renderers.lol(true)">전체 상대 기준으로 보기</button></div>`;
   if (BUILD.err && BUILD.key === key) return head + `<div class="mb-empty">빌드를 불러오지 못했어요: ${esc(BUILD.err)}</div>`;
@@ -1996,8 +2027,9 @@ function buildPanel(c) {
         <div class="sub">시작: ${b.skills.slice(0, 3).join(" ")}</div></div></div>
     <div class="mb-items"><div><span class="lbl">시작</span>${items(b.start)}</div><div><span class="lbl">신발</span>${items(b.boots)}</div>
       <div><span class="lbl">핵심</span>${items(b.core)}</div><div><span class="lbl">상황별</span>${(b.situational || []).map(id => ic(itemIcon(id), "itm")).join("")}</div></div>
+    ${mbExtra(d.extra)}
     ${d.tip ? `<div class="mb-tip">${IC.bulb} ${esc(d.tip)}</div>` : ""}
-    <div class="mb-foot"><span class="sub">데이터: OP.GG</span><button class="btn primary" onclick="applyBuild(${me.champ}, ${opp || 0}, '${me.pos}')">${IC.check} 적용</button></div>`;
+    <div class="mb-foot"><span class="sub">데이터: OP.GG</span>${c.live ? `<span class="sub">게임 중에는 League가 새 아이템 세트를 불러오지 않아요. 이 빌드는 참고용이에요.</span>` : `<button class="btn primary" onclick="applyBuild(${me.champ}, ${opp || 0}, '${me.pos}')">${IC.check} 적용</button>`}</div>`;
 }
 async function fetchBuild(champ, opp, pos, key) {
   BUILD.loading = true; BUILD.key = key; BUILD.data = null; BUILD.err = null;

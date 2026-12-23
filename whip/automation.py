@@ -107,6 +107,7 @@ class LeagueAuto(threading.Thread):
         super().__init__(name="league-auto")
         self.lol = lol
         self.handled = set()     # (gameId-ish, actionId)
+        self.acts_sent = {}      # (gameId, actionId) -> what was sent, checked a moment later
         self.accepted_at = 0
 
     def run(self):
@@ -175,12 +176,41 @@ class LeagueAuto(threading.Thread):
         except Exception as e:
             event("league", "빌드 자동 적용 실패: %s" % e)
 
+    def _verify_acts(self, s):
+        """A ban/pick the client accepted (HTTP 2xx) can still not stick. Check a moment later and, if it did not,
+        try again the other way (hover, then the separate 'complete' call) and log what the action looked like."""
+        for key, p in list(self.acts_sent.items()):
+            if key[0] != s.get("gameId"):
+                self.acts_sent.pop(key, None)
+                continue
+            act = next((a for g in s.get("actions") or [] for a in g if a.get("id") == key[1]), None)
+            if act is None or (act.get("completed") and act.get("championId") == p["champ"]):
+                self.acts_sent.pop(key, None)
+                continue
+            if time.time() - p["t"] < 2.0 or not act.get("isInProgress"):
+                continue
+            label = "밴" if p["type"] == "ban" else "픽"
+            event("league", "%s %d 반영 안 됨 (시도 %d) 상태: completed=%s champ=%s" % (label, p["champ"], p["tries"], act.get("completed"), act.get("championId")))
+            if p["tries"] >= 3:
+                self.acts_sent.pop(key, None)
+                continue
+            p["tries"] += 1
+            p["t"] = time.time()
+            try:
+                r1 = self.lol.act(key[1], p["champ"], False)
+                r2 = self.lol.req("POST", "/lol-champ-select/v1/session/actions/%d/complete" % key[1], {"championId": p["champ"], "completed": True})
+                event("league", "%s %d 다시 확정 요청 (응답 %r / %r) 단계=%s 타이머=%s" % (label, p["champ"], str(r1)[:80], str(r2)[:80],
+                      (s.get("timer") or {}).get("phase"), (s.get("timer") or {}).get("adjustedTimeLeftInPhase")))
+            except HttpError as e:
+                event("league", "%s %d 다시 확정 실패: %s" % (label, p["champ"], e.status))
+
     def champ_select(self, cfg):
         s = self.lol.champ_select()
         if not s:
             return
         me_cell = s.get("localPlayerCellId")
         me = next((m for m in s.get("myTeam") or [] if m["cellId"] == me_cell), {})
+        self._verify_acts(s)
         role = me.get("assignedPosition") or "default"
         roles = cfg.get("roles") or {}
         mine = roles.get(role) or {}
@@ -202,7 +232,9 @@ class LeagueAuto(threading.Thread):
         unavailable.update(bans.get("theirTeamBans") or [])
 
         # pre-pick: hover my preferred champion on my own pick slot while the bans / other picks are still going
-        if cfg.get("autoPick"):
+        my_ban_pending = any(a.get("actorCellId") == me_cell and a.get("type") == "ban" and not a.get("completed")
+                             for g in s.get("actions") or [] for a in g)
+        if cfg.get("autoPick") and not my_ban_pending:        # hovering a pick while my own ban is still open can swallow the ban
             wanted_pick = list(mine.get("pick") or []) + list(fallback.get("pick") or [])
             for group in s.get("actions") or []:
                 for a in group:
@@ -256,8 +288,11 @@ class LeagueAuto(threading.Thread):
                 if delay:
                     time.sleep(delay)
                 try:
-                    self.lol.act(a["id"], pick, True)
+                    resp = self.lol.act(a["id"], pick, True)
                     event("league", "%s champion %d (%s)" % (a["type"], pick, role))
+                    event("league", "진단: 응답=%r 액션=%s 밴가능=%s" % (str(resp)[:160], {k: a.get(k) for k in ("id", "type", "isInProgress", "isAllyAction", "completed", "championId", "pickTurn")},
+                          (pick in allowed) if allowed else "목록없음"))
+                    self.acts_sent[(s.get("gameId"), a["id"])] = {"t": time.time(), "champ": pick, "type": a["type"], "tries": 1}
                 except HttpError as e:
                     event("league", "%s %d failed: %s" % (a["type"], pick, e.status))
                     self.handled.discard(key)

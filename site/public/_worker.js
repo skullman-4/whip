@@ -232,7 +232,7 @@ async function webRoutes(path, req, env, body, url, ctx) {
   return fail("not found", 404);
 }
 
-export default {
+const inner = {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === "/robots.txt")
@@ -254,5 +254,35 @@ export default {
       if (e.dns) return fail("서버의 DNS 설정 오류예요. 개발자에게 알려 주세요 (" + e.message + ")", 424);
       return fail("서버 오류가 났어요. 잠시 후 다시 시도해 주세요", 500);
     }
+  },
+};
+
+// Security headers on every response (static pages, API, robots/sitemap).
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://accounts.google.com/gsi/style",
+  "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net data:",
+  "img-src 'self' data: https:",
+  "connect-src 'self' https://accounts.google.com/gsi/",
+  "frame-src https://accounts.google.com/gsi/",
+  "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
+].join("; ");
+const SECURITY_TXT = "Contact: https://github.com/skullman-4/whip/issues\nContact: https://discord.gg/9qSwYX8Tw\nExpires: 2027-12-31T00:00:00.000Z\nPreferred-Languages: ko, en\nCanonical: https://whipgg.com/.well-known/security.txt\n";
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    const res = url.pathname === "/.well-known/security.txt"
+      ? new Response(SECURITY_TXT, { headers: { "Content-Type": "text/plain; charset=utf-8" } })
+      : await inner.fetch(req, env, ctx);
+    const out = new Response(res.body, res);
+    out.headers.set("Content-Security-Policy", CSP);
+    out.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    out.headers.set("X-Frame-Options", "SAMEORIGIN");
+    out.headers.set("X-Content-Type-Options", "nosniff");
+    out.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    out.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    return out;
   },
 };

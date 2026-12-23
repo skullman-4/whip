@@ -983,7 +983,12 @@ def valorant_window_mode(body=None):
 def build_data(b):
     """Matchup build against one champion, or (opponent 0) the usual build against everyone."""
     champ, opp = int(b["champ"]), int(b.get("opponent") or 0)
-    return opgg.matchup(champ, opp, b.get("position")) if opp else opgg.overall(champ, b.get("position"))
+    out = dict(opgg.matchup(champ, opp, b.get("position")) if opp else opgg.overall(champ, b.get("position")))
+    try:
+        out["extra"] = opgg.extra(champ, b.get("position"))        # tier, skill order, item stages, counters
+    except Exception as e:
+        log("op.gg extra", repr(e))
+    return out
 
 
 def main():

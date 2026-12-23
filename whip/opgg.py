@@ -155,6 +155,56 @@ def overall(my_id, position, lang="ko_KR"):
     raise ValueError("op.gg: %s" % last)
 
 
+_ANALYSIS = TTLCache()
+
+
+def _analysis(my_id, pos):
+    """OP.GG's champion analysis (parsed, cached): items by stage, skill orders, counters, tier."""
+    key = (int(my_id), pos)
+    hit = _ANALYSIS.get(key, 6 * 3600)
+    if hit:
+        return hit
+    last = None
+    for me in _variants(my_id):
+        try:
+            text = _mcp_text("lol_get_champion_analysis", {"game_mode": "ranked", "champion": me, "position": pos,
+                                                          "lang": "ko_KR", "client_app": "%s %s" % (APP_NAME, APP_VERSION)})
+            return _ANALYSIS.put(key, _parse_compact(text))
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            last = e
+    raise ValueError("op.gg: %s" % last)
+
+
+def extra(my_id, position):
+    """The details OP.GG's champion page shows besides the build itself."""
+    pos = POS.get(position or "", "")
+    if not pos:
+        return None
+    top = _analysis(my_id, pos)
+    d = top.get("data") or {}
+    rate = lambda w, p: round(100 * w / max(1, p), 1)
+    item = lambda x: {"ids": x.get("ids") or [], "win": rate(x.get("win", 0), x.get("play", 0)), "play": x.get("play", 0),
+                      "pick": round(100 * (x.get("pick_rate") or 0), 1)}
+    stage = lambda v: [item(x) for x in (v or []) if isinstance(x, dict) and x.get("ids")][:3]
+    counters = lambda v: [{"champ": c.get("champion_id"), "name": c.get("champion_name"), "win": round(100 * (c.get("my_win_rate") or 0), 1),
+                           "play": c.get("play", 0)} for c in (v or []) if isinstance(c, dict)][:8]
+    summ = (d.get("summary") or {})
+    mine = next((p for p in summ.get("positions") or [] if str(p.get("name", "")).lower() == pos
+                 or (pos == "mid" and str(p.get("name", "")).lower() == "middle")), None) or {}
+    st = mine.get("stats") or summ.get("average_stats") or {}
+    td = st.get("tier_data") or {}
+    sk = d.get("skills") or {}
+    return {
+        "tier": td.get("tier"), "rank": td.get("rank"), "win": round(100 * (st.get("win_rate") or 0), 1),
+        "pick": round(100 * (st.get("pick_rate") or 0), 1), "ban": round(100 * (st.get("ban_rate") or 0), 1),
+        "kda": st.get("kda"), "play": st.get("play"),
+        "skillOrder": sk.get("order") or [], "skillPlay": sk.get("play", 0), "skillWin": rate(sk.get("win", 0), sk.get("play", 0)),
+        "core": item(d.get("core_items") or {}) if (d.get("core_items") or {}).get("ids") else None,
+        "item4": stage(d.get("fourth_items")), "item5": stage(d.get("fifth_items")), "item6": stage(d.get("sixth_items")),
+        "strong": counters(d.get("strong_counters")), "weak": counters(d.get("weak_counters")),
+    }
+
+
 def _best(rows, by):
     rows = [r for r in rows or [] if r.get("play", 0) >= 20] or list(rows or [])
     if not rows:
