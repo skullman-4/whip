@@ -111,7 +111,7 @@ class League:
     def rank(self, puuid):
         if not puuid:
             return {}
-        hit = self.cache.get(("rank", puuid), 600)
+        hit = self.cache.get(("rank", puuid), 60)     # short: a placement or promotion must show by the next pick
         if hit is not None:
             return hit
         res = {}
@@ -121,7 +121,8 @@ class League:
                 if q.get("queueType") in ("RANKED_SOLO_5x5", "RANKED_FLEX_SR"):
                     res[q["queueType"]] = {"tier": q.get("tier"), "div": q.get("division"), "lp": q.get("leaguePoints"),
                                            "wins": q.get("wins"), "losses": q.get("losses"),
-                                           "peak": q.get("highestTier"), "prev": q.get("previousSeasonEndTier")}
+                                           "peak": q.get("highestTier"), "prev": q.get("previousSeasonEndTier"),
+                                           "placing": bool(q.get("isProvisional"))}
         except (HttpError, NotRunning):
             pass
         return self.cache.put(("rank", puuid), res)
@@ -362,7 +363,8 @@ class League:
             info = self.summoner(m.get("puuid")) if m.get("puuid") else {"name": ""}
             team.append({"cell": m["cellId"], "me": m["cellId"] == me_cell, "pos": m.get("assignedPosition"),
                          "champ": m.get("championId") or m.get("championPickIntent"), "locked": bool(m.get("championId")),
-                         "name": info.get("name"), "rank": self.rank(m.get("puuid"))})
+                         "name": info.get("name"), "rank": self.rank(m.get("puuid")),
+                         "hidden": m.get("nameVisibilityType") == "HIDDEN"})
         enemies = [{"cell": m["cellId"], "champ": m.get("championId"), "pos": m.get("assignedPosition")}
                    for m in s.get("theirTeam") or []]
         bans = s.get("bans") or {}

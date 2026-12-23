@@ -1405,7 +1405,7 @@ function champSelectView(c) {
       ${m.champ ? `<img class="cs-ic" src="${champIcon(m.champ)}" alt="">` : `<span class="cs-ic q">?</span>`}
       <div class="cs-nm"><div class="cs-n" title="${esc(full)}"><b>${esc(gn)}</b>${tag ? `<small>#${esc(tag)}</small>` : ""}${m.me ? `<span class="mi">나</span>` : ""}</div>
         <div class="cs-s">${sub}</div></div>
-      <div class="cs-rk">${enemy ? "" : lolRankShort(m.rank)}</div></div>`;
+      <div class="cs-rk">${enemy ? "" : m.hidden ? `<small>비공개</small>` : lolRankShort(m.rank)}</div></div>`;
   };
   const allyCard = m => csRow(m, false);
   const enemyCard = (m, i) => csRow(m, true, i);
@@ -1425,7 +1425,7 @@ function lolRankShort(r) {
   const s = r?.RANKED_SOLO_5x5;
   if (!s || !s.tier || s.tier === "NONE") return `<small>Unranked</small>`;
   const t = s.tier[0] + s.tier.slice(1).toLowerCase();
-  return `<b>${esc(t)} ${s.tier.match(/MASTER|CHALLENGER/) ? "" : esc(s.div)}</b><small>${s.lp} LP</small>`;
+  return `<b>${esc(t)} ${s.tier.match(/MASTER|CHALLENGER/) ? "" : esc(s.div)}</b><small>${s.placing ? "배치 중" : s.lp + " LP"}</small>`;
 }
 async function lolToggle(k, on) {
   try { const c = await api("/api/config", { lol: { [k]: on } }); lobbyCfg = c; setCfg = c; toast(on ? "켰어요" : "껐어요"); } catch (e) { toast("실패: " + e.message); }
