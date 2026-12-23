@@ -1594,16 +1594,20 @@ async function champDel(role, kind, id) {
 // ---------------------------------------------------------------- League profile
 renderers.lolprofile = async force => {
   const el = $("#tab-lolprofile");
-  if (!force && el.dataset.loaded && Date.now() - +el.dataset.loaded < 60000) return;
-  if (!el.dataset.loaded) el.innerHTML = `<div class="empty">프로필을 불러오는 중…</div>`;
+  // the open page re-checks by itself: the client adds a finished game to its history a few minutes late
+  if (!force && (window.__lpBusy || Date.now() - +(el.dataset.tried || 0) < 15000)) return;
+  if (!el.innerHTML.trim()) el.innerHTML = `<div class="empty">프로필을 불러오는 중…</div>`;
+  window.__lpBusy = true;
+  el.dataset.tried = Date.now();
   let p;
   try { p = await api("/api/lol/profile"); }
   catch (e) {
+    if (!force && el.dataset.loaded) return;    // a failed background check keeps what is on screen
     // 404 = the page is newer than the running Whip; anything else is shown as it is
     el.innerHTML = e.status === 404 ? `<div class="empty"><b>Whip을 다시 시작해 주세요</b>실행 중인 Whip이 예전 버전이라 프로필을 불러올 수 없어요.</div>`
       : e.data?.notRunning ? `<div class="empty"><b>리그 오브 레전드 클라이언트가 꺼져 있어요</b>클라이언트를 켜면 프로필이 보여요.</div>` : errBox(e);
     delete el.dataset.loaded; return; }
-  el.dataset.loaded = Date.now();
+  finally { window.__lpBusy = false; }
   const games = p.games.filter(g => !g.remake), wins = games.filter(g => g.win).length;
   const avg = k => games.length ? games.reduce((s, g) => s + g[k], 0) / games.length : 0;
   const rate = games.length ? Math.round(100 * wins / games.length) : 0;
@@ -1615,7 +1619,7 @@ renderers.lolprofile = async force => {
   const ago = t => { const m = Math.max(1, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m}분 전` : m < 1440 ? `${Math.round(m / 60)}시간 전` : `${Math.round(m / 1440)}일 전`; };
   const rankBox = (key, label) => { const r = p.rank?.[key]; const on = r && r.tier && r.tier !== "NONE";
     return `<div class="pr-rank"><small>${label}</small><b>${on ? `${esc(r.tier)} ${esc(r.div || "")} · ${r.lp}LP` : "Unranked"}</b>${on ? `<em>${r.wins}승 ${r.losses}패</em>` : ""}</div>`; };
-  el.innerHTML = `<section class="panel lp-head" style="--sp:url('${top[0] ? splash(top[0][0]) : ""}')">
+  const html = `<section class="panel lp-head" style="--sp:url('${top[0] ? splash(top[0][0]) : ""}')">
       <div class="lp-icon"><img src="https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${p.icon}.jpg" alt=""><em>${p.level || ""}</em></div>
       <div class="lp-name"><small>LEAGUE OF LEGENDS</small><h1>${esc(p.name)} <span>${p.tag ? "#" + esc(p.tag) : ""}</span></h1></div>
       <div class="lp-ranks">${rankBox("RANKED_SOLO_5x5", "SOLO/DUO")}${rankBox("RANKED_FLEX_SR", "FLEX")}</div></section>
@@ -1630,6 +1634,10 @@ renderers.lolprofile = async force => {
         <span class="mid"><b>${g.k} / ${g.d} / ${g.a}</b><small>${((g.k + g.a) / Math.max(1, g.d)).toFixed(2)} KDA</small></span>
         <span class="n"><b>${g.cs}</b><small>CS</small></span><span class="n"><b>${(g.gold / 1000).toFixed(1)}k</b><small>GOLD</small></span>
         <span class="n"><b>${g.vision}</b><small>시야</small></span><span class="n"><b>${Math.round(g.length / 60)}</b><small>분</small></span></button>`).join("")}</div></section>`;
+  if (el.dataset.loaded && el.__html === html) return;
+  el.__html = html;
+  el.innerHTML = html;
+  el.dataset.loaded = 1;
 };
 async function lolOpenGame(id) {
   try { modal(`<div class="empty">분석 중…</div>`, "wide"); modal(lolAnalysisView(await api("/api/lol/match/" + id), false), "wide"); lolMinute(0); }
@@ -1687,6 +1695,7 @@ async function renderEvents() {
     if (tab === "live") renderers.live();
     if (tab === "lol") renderers.lol();
     if (tab === "lolauto") renderEvents();
+    if (tab === "lolprofile") renderers.lolprofile();
     syncMode();
   }, 2500);
 })();

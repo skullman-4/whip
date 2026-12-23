@@ -123,10 +123,12 @@ class LeagueAuto(threading.Thread):
 
     def tick(self):
         cfg = config.data["lol"]
+        phase = self.lol.phase()
+        if phase == "InProgress":
+            self.lol.note_game()
         if not (cfg.get("autoAccept") or cfg.get("autoBan") or cfg.get("autoPick") or cfg.get("autoBuild")):
             time.sleep(1.5)
             return
-        phase = self.lol.phase()
         if phase == "ReadyCheck" and cfg.get("autoAccept") and time.time() - self.accepted_at > 5:
             rc = self.lol.req("GET", "/lol-matchmaking/v1/ready-check") or {}
             if rc.get("playerResponse") == "None":

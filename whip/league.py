@@ -25,6 +25,7 @@ class League:
         self.install_dir = None
         self.last_probe = 0
         self.cache = TTLCache()
+        self.played = []             # ids of the games seen in progress, newest last
 
     # ------------------------------------------------------------ connection
     def _find_dirs(self):
@@ -236,7 +237,7 @@ class League:
             return hit or None
         counts = {}
         try:
-            data = self.req("GET", "/lol-match-history/v1/products/lol/%s/matches?begIndex=0&endIndex=9" % puuid) or {}
+            data = self.req("GET", "/lol-match-history/v1/products/lol/%s/matches?begIndex=0&endIndex=19" % puuid) or {}
             games = sorted((data.get("games") or {}).get("games") or [], key=lambda g: g.get("gameCreation") or 0, reverse=True)
             for g in games[:10]:
                 champ = ((g.get("participants") or [{}])[0]).get("championId")
@@ -257,6 +258,38 @@ class League:
         return self.req("PUT", "/lol-lobby/v2/lobby/members/localMember/position-preferences",
                         {"firstPreference": first, "secondPreference": second})
 
+    def note_game(self):
+        """Remember the game being played, so the profile can show it as soon as it ends."""
+        gid = (((self.game_session() or {}).get("gameData")) or {}).get("gameId")
+        if gid and gid not in self.played:
+            self.played = (self.played + [gid])[-5:]
+
+    @staticmethod
+    def _game_row(g, p):
+        st = p.get("stats") or {}
+        return {"id": g.get("gameId"), "queue": g.get("queueId"), "time": g.get("gameCreation"),
+                "length": g.get("gameDuration"), "champ": p.get("championId"), "win": bool(st.get("win")),
+                "remake": (g.get("gameDuration") or 0) < 300, "k": st.get("kills", 0), "d": st.get("deaths", 0),
+                "a": st.get("assists", 0), "cs": st.get("totalMinionsKilled", 0) + st.get("neutralMinionsKilled", 0),
+                "gold": st.get("goldEarned", 0), "vision": st.get("visionScore", 0), "level": st.get("champLevel")}
+
+    def _unlisted_games(self, puuid, listed):
+        """Just-ended games. The history list gets them late (minutes, sometimes); asked for by id they are there at once."""
+        rows = []
+        for gid in self.played:
+            if gid in listed:
+                continue
+            try:
+                g = self.req("GET", "/lol-match-history/v1/games/%s" % gid) or {}
+            except HttpError:
+                continue                 # still being played
+            mine = {i.get("participantId") for i in g.get("participantIdentities") or []
+                    if (i.get("player") or {}).get("puuid") == puuid}
+            p = next((p for p in g.get("participants") or [] if p.get("participantId") in mine), None)
+            if p and g.get("gameDuration"):
+                rows.append(self._game_row(g, p))
+        return rows
+
     def profile(self, count=20):
         me = self.me() or {}
         puuid = me.get("puuid")
@@ -264,16 +297,12 @@ class League:
         try:
             data = self.req("GET", "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=%d" % (count - 1)) or {}
             for g in ((data.get("games") or {}).get("games") or []):
-                p = (g.get("participants") or [{}])[0]
-                st = p.get("stats") or {}
-                games.append({"id": g.get("gameId"), "queue": g.get("queueId"), "time": g.get("gameCreation"),
-                              "length": g.get("gameDuration"), "champ": p.get("championId"), "win": bool(st.get("win")),
-                              "remake": (g.get("gameDuration") or 0) < 300, "k": st.get("kills", 0), "d": st.get("deaths", 0),
-                              "a": st.get("assists", 0), "cs": st.get("totalMinionsKilled", 0) + st.get("neutralMinionsKilled", 0),
-                              "gold": st.get("goldEarned", 0), "vision": st.get("visionScore", 0), "level": st.get("champLevel")})
+                games.append(self._game_row(g, (g.get("participants") or [{}])[0]))
         except HttpError as e:
             log("lol history failed", e.status)
+        games += self._unlisted_games(puuid, {g["id"] for g in games})
         games.sort(key=lambda g: g.get("time") or 0, reverse=True)
+        games = games[:count]
         return {"name": me.get("gameName") or me.get("displayName") or "", "tag": me.get("tagLine") or "",
                 "level": me.get("summonerLevel"), "icon": me.get("profileIconId"), "rank": self.rank(puuid), "games": games}
 
@@ -364,7 +393,7 @@ class League:
             return
         self.cache.put("enc-scan", True)
         me = (self.me() or {}).get("puuid")
-        j = self.req("GET", "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=20") or {}
+        j = self.req("GET", "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19") or {}
         for gm in ((j.get("games") or {}).get("games")) or []:
             gid = gm.get("gameId")
             if not gid or encounters.known("lol", gid):

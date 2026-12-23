@@ -11,7 +11,7 @@ QUEUES = {420: "솔로 랭크", 440: "자유 랭크", 400: "일반", 430: "일�
 
 
 def last_game_id(lol):
-    j = lol.req("GET", "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=1") or {}
+    j = lol.req("GET", "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19") or {}   # 20: the client caches the first range asked
     games = ((j.get("games") or {}).get("games")) or []
     return games[0]["gameId"] if games else None
 
