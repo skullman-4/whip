@@ -167,7 +167,7 @@ let postMatch = null;          // {id, data} after a game ends, until "로비로
 let lastIngameId = null;
 renderers.live = async force => {
   const el = $("#tab-live");
-  if (!status.riot) { if (force || liveSig !== "wait") { el.innerHTML = waitingView(); liveSig = "wait"; } document.body.classList.add("waiting"); return; }
+  if (!status.riot) { if (force || liveSig !== waitKey()) { el.innerHTML = waitingView(); liveSig = waitKey(); } document.body.classList.add("waiting"); return; }
   try {
     liveData = await api("/api/val/live");
   } catch (e) {
@@ -177,6 +177,7 @@ renderers.live = async force => {
   }
   const st = liveData.state;
   document.body.classList.toggle("waiting", st === "CLOSED");
+  if (st !== "CLOSED") waitPick = null;
   if (st === "INGAME" && liveData.matchId) { lastIngameId = liveData.matchId; postMatch = null; }
   if (st === "PREGAME") postMatch = null;
   if (st === "MENUS" && lastIngameId && !postMatch) {           // a game just ended: show its analysis here
@@ -207,13 +208,68 @@ renderers.live = async force => {
   else el.innerHTML = waitingView();
 };
 function closePost() { postMatch = null; lastIngameId = null; liveSig = ""; renderers.live(true); window.scrollTo(0, 0); }
+// three waiting screens, one picked at random each time the wait begins (it stays put while you are waiting)
+const WHIP_DOWN = "Whip 서버에 연결할 수 없어요";
+let waitPick = null;
+const waitKey = () => "wait:" + (status.riotError === WHIP_DOWN ? "down" : status.riot ? "ok" : "no");
+function waitHead(brand) {
+  const sound = ((setCfg || {}).ui || {}).sound !== false;
+  return `<header class="ws-head"><span class="ws-brand">${brand}</span><div>
+    <button type="button" class="ws-sound" aria-label="소리" title="사운드" onclick="toggleSound()">${sound ? IC.sound : IC.mute}</button>
+    <button type="button" aria-label="Riot 클라이언트 연결" title="Riot 클라이언트 연결" onclick="riotConnect()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg></button>
+    <button type="button" aria-label="설정" title="설정" onclick="openSettings()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+  </div></header>`;
+}
 function waitingView() {
-  const ok = !!status.riot, down = status.riotError === "Whip 서버에 연결할 수 없어요";
-  return `<div class="wait"><div class="wait-card"><div class="wait-ring"><span class="mark">W</span></div>
-    <h2>VALORANT 또는<br>League of Legends 대기 중</h2>
-    <p>VALORANT나 League of Legends를 실행하면 Whip이 게임을 자동으로 인식해요.</p>
-    <div class="wait-row"><i class="${down ? "r" : "g"}"></i>${down ? "Whip이 꺼져 있어요 · 바탕화면의 Whip 아이콘으로 켜 주세요" : "Whip 준비 완료"}</div>
-    <div class="wait-row"><i class="${ok ? "y" : "r"}"></i>${ok ? "아직 실행 중인 게임 없음" : "Riot Client 로그인 대기 중"}</div></div></div>`;
+  if (waitPick === null) waitPick = Math.floor(Math.random() * 3);
+  const ok = !!status.riot, down = status.riotError === WHIP_DOWN;
+  const whip = down ? "Whip이 꺼져 있어요" : "Whip 준비 완료";
+  const riot = down ? "바탕화면의 Whip 아이콘으로 켜 주세요" : ok ? "라이엇 클라이언트 연결 완료" : "Riot Client 로그인 대기 중";
+  const game = down ? "바탕화면의 Whip 아이콘으로 켜 주세요" : ok ? "아직 실행 중인 게임 없음" : "Riot Client 로그인 대기 중";
+  return [waitLine, waitTwo, waitMono][waitPick]({ ok, down, whip, riot, game });
+}
+// A: a line from Whip to the Riot Client to the game
+function waitLine(s) {
+  const on = s.ok && !s.down, first = "M150 600C360 600 420 270 640 320C750 345 790 425 825 489";
+  return `<div class="ws ws-a ${s.down ? "down" : ""}">${waitHead("WhipGG")}
+    <svg class="ws-map" viewBox="40 190 1360 500" preserveAspectRatio="xMidYMid meet" fill="none" role="img" aria-label="${esc(s.whip + ", " + s.riot)}">
+      <path class="ws-todo" d="M825 489C860 552.5 890 600 980 560C1160 480 1120 300 1270 300"/>
+      <path class="${on ? "ws-done" : "ws-todo"}" d="${first}"/>
+      ${on ? `<path class="ws-run" d="${first}" pathLength="100"/>
+        <circle class="ws-dot" cx="825" cy="489" r="19"/><path class="ws-check" d="M818 489.500l5 5 9.500-10.500"/>`
+        : `<circle class="ws-ring ws-blink" cx="825" cy="489" r="19"/>`}
+      <circle class="ws-ring ws-blink" cx="1270" cy="300" r="30"/><circle cx="1270" cy="300" r="7" fill="#F4F0F5"/>
+      <rect class="ws-w" x="119" y="569" width="62" height="62" rx="18"/><text class="ws-wt" x="150" y="611" text-anchor="middle">W</text>
+      <text class="ws-t" x="150" y="668" text-anchor="middle">${esc(s.whip)}</text>
+      <text class="ws-t" x="858" y="478">${esc(s.riot)}</text>
+      <text class="ws-t" x="1356" y="362" text-anchor="end">아직 실행 중인 게임 없음</text>
+      <text class="ws-s" x="1356" y="390" text-anchor="end">VALORANT</text><text class="ws-s" x="1356" y="416" text-anchor="end">League of Legends</text>
+    </svg>
+    <div class="ws-list"><b>${esc(s.whip)}</b><b>${esc(s.riot)}</b><span>VALORANT 또는 League of Legends를 실행해 주세요</span></div></div>`;
+}
+// B: the two games side by side
+function waitTwo(s) {
+  return `<div class="ws ws-b">${waitHead("Whip")}
+    <div class="ws-games">
+      <section class="ws-val" aria-label="VALORANT"><svg viewBox="0 0 600 600" aria-hidden="true">
+          <g class="ws-turn"><circle cx="300" cy="300" r="250" stroke-dasharray="180 82"/><circle cx="300" cy="300" r="170" stroke-dasharray="60 29"/></g>
+          <path d="M300 20v190M300 390v190M20 300h190M390 300h190" stroke-width="10"/></svg>
+        <div><h2>VALORANT</h2><p>${s.down ? "Whip을 켜 주세요" : "실행을 기다리는 중"}</p></div></section>
+      <section class="ws-lol" aria-label="League of Legends"><svg viewBox="0 0 600 600" aria-hidden="true">
+          <path d="M60 540V110a50 50 0 0 1 50-50h430M60 540h430a50 50 0 0 0 50-50V60M60 540L540 60" stroke-width="10"/>
+          <path class="ws-flow" d="M130 130L470 470" stroke-width="6" stroke-dasharray="40 20"/>
+          <circle cx="60" cy="540" r="34" stroke-width="10"/><circle cx="540" cy="60" r="34" stroke-width="10"/></svg>
+        <div><h2>League of Legends</h2><p>${s.down ? "Whip을 켜 주세요" : "실행을 기다리는 중"}</p></div></section>
+    </div>
+    <footer><strong>${esc(s.whip)}</strong><span>${esc(s.down ? s.game : s.ok ? "먼저 켜지는 게임을 자동으로 인식해요." : s.game)}</span></footer></div>`;
+}
+// C: black and white
+function waitMono(s) {
+  return `<div class="ws ws-c">${waitHead("Whip")}
+    <h1>게임<br><span>대기 중</span></h1>
+    <div class="ws-bar"><i></i></div>
+    <footer><div><strong>${esc(s.whip)}</strong><br><span>${esc(s.game)}</span></div>
+      <div class="r">VALORANT나 League of Legends를 실행하면<br>Whip이 자동으로 인식해요.</div></footer></div>`;
 }
 
 // no Riot Client (closed, signed out, connection lost) always looks like the waiting screen
@@ -230,7 +286,7 @@ function goWaiting() {
     document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-live"));
   }
   document.body.classList.add("waiting");
-  if (liveSig !== "wait") { $("#tab-live").innerHTML = waitingView(); liveSig = "wait"; }
+  if (liveSig !== waitKey()) { $("#tab-live").innerHTML = waitingView(); liveSig = waitKey(); }
   // the other tabs load again once the client is back
   for (const id of ["history", "store", "skins"]) delete $("#tab-" + id).dataset.loaded;
 }
@@ -1817,7 +1873,7 @@ function toggleSound() {
   const on = !(((setCfg || {}).ui || {}).sound !== false);
   api("/api/config", { ui: { sound: on } }).then(c => { setCfg = c; syncSoundBtn(); if (on) beep("click"); });
 }
-function syncSoundBtn() { const b = $("#soundBtn"); if (b) { const on = ((setCfg || {}).ui || {}).sound !== false; b.innerHTML = on ? IC.sound : IC.mute; b.classList.toggle("muted", !on); } }
+function syncSoundBtn() { const on = ((setCfg || {}).ui || {}).sound !== false; document.querySelectorAll("#soundBtn,.ws-sound").forEach(b => { b.innerHTML = on ? IC.sound : IC.mute; b.classList.toggle("muted", !on); }); }
 setTimeout(() => { pollSession(); syncSoundBtn(); }, 2500);
 setInterval(pollSession, 60000);
 

@@ -696,18 +696,70 @@ body.mode-lol .top.island #tabs button[data-mode="val"]{display:none}
 .gc-skin{text-align:center;border-top:1px solid var(--line);padding-top:10px}
 .gc-skin img{height:46px;max-width:100%;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
 .gc-skin b{font-size:12px}.gc-skin small{font-size:10px;color:var(--dim);letter-spacing:1px}
-/* waiting screen */
-.wait{min-height:calc(100vh - 160px);display:grid;place-items:center}
-.wait-card{width:min(460px,92vw);text-align:center;padding:34px 36px;border-radius:24px;border:1px solid var(--line);
-  background:linear-gradient(180deg,#16181e,#101217);box-shadow:0 30px 70px rgba(0,0,0,.55),inset 0 1px 0 color-mix(in srgb,var(--accent) 30%,transparent)}
-.wait-ring{width:96px;height:96px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;position:relative;background:radial-gradient(circle,#3a1820,#1a0f13)}
-.wait-ring::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid transparent;border-top-color:var(--accent);border-right-color:color-mix(in srgb,var(--accent) 40%,transparent);animation:spin 1.4s linear infinite}
+/* waiting screen: three full-window designs (see waitingView) */
 @keyframes spin{to{transform:rotate(360deg)}}
-.wait-ring .mark{width:44px;height:44px;font-size:22px}
-.wait h2{font-size:26px;line-height:1.35;margin:0 0 10px}
-.wait p{color:#c4c7d1;font-size:14px;line-height:1.6;margin:0 0 18px}
-.wait-row{display:flex;align-items:center;gap:10px;max-width:300px;margin:8px auto;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#15171e;font-size:13px;text-align:left}
-.wait-row i{width:8px;height:8px;border-radius:50%}.wait-row i.g{background:#3fd17a}.wait-row i.y{background:var(--gold)}.wait-row i.r{background:var(--enemy)}
+.ws{position:fixed;inset:0;z-index:9;overflow:auto;display:flex;flex-direction:column;font-family:Pretendard,"Gothic A1","Malgun Gothic",sans-serif;text-align:left}
+.ws-head{display:flex;align-items:center;justify-content:space-between;padding:28px clamp(20px,4.400vw,64px) 0;position:relative;z-index:2;flex:none}
+.ws-brand{font-size:22px;font-weight:900;letter-spacing:-.03em}
+.ws-head div{display:flex;gap:4px}
+.ws-head button{width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:inherit;opacity:.85;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ws-head button:hover{background:rgba(255,255,255,.1);opacity:1}
+.ws-head .ic{width:20px;height:20px}
+/* A */
+.ws-a{background:#0D0B10;color:#F4F0F5}
+.ws-map{flex:1;min-height:0;width:100%;padding-bottom:24px}
+.ws-map .ws-done{stroke:#F26BA6;stroke-width:7;stroke-linecap:round}
+.ws-map .ws-todo{stroke:#5A4F60;stroke-width:3;stroke-dasharray:3 12;stroke-linecap:round}
+.ws-map .ws-run{stroke:#fff;stroke-width:7;stroke-linecap:round;stroke-dasharray:4 200;stroke-dashoffset:-48;animation:ws-run 2.8s cubic-bezier(.5,0,.3,1) infinite}
+.ws-map .ws-dot{fill:#F26BA6;stroke:#0D0B10;stroke-width:6}
+.ws-map .ws-check{stroke:#1A0B13;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.ws-map .ws-ring{stroke:#F4F0F5;stroke-width:2;stroke-dasharray:4 7}
+.ws-map .ws-w{fill:#F26BA6}.ws-map .ws-wt{fill:#1A0B13;font-size:30px;font-weight:900}
+.ws-map .ws-t{fill:#F4F0F5;font-size:17px;font-weight:700}.ws-map .ws-s{fill:#A79FAC;font-size:16px}
+.ws-a.down .ws-w{fill:#5A4F60}
+.ws-blink{animation:ws-blink 2.4s ease-in-out infinite}
+.ws-list{display:none}
+@keyframes ws-run{from{stroke-dashoffset:4}to{stroke-dashoffset:-96}}
+@keyframes ws-blink{50%{opacity:.35}}
+/* B */
+.ws-b{background:#08090C;color:#F5F3F0}
+.ws-b .ws-head{position:absolute;left:0;right:0;top:0}
+.ws-games{flex:1;position:relative;min-height:420px}
+.ws-games section{position:absolute;inset:0}
+.ws-val{background:#B8323E;clip-path:polygon(0 0,55% 0,45% 100%,0 100%)}
+.ws-lol{background:#17325C;clip-path:polygon(55.400% 0,100% 0,100% 100%,45.400% 100%)}
+.ws-games svg{position:absolute;top:16%;width:min(30vw,52vh,430px);height:min(30vw,52vh,430px);fill:none;stroke-width:2}
+.ws-val svg{left:9%;stroke:#D9606A}.ws-lol svg{right:9%;stroke:#3F639B}.ws-lol circle{fill:#17325C}
+.ws-games section>div{position:absolute;bottom:clamp(24px,7vh,55px)}
+.ws-val>div{left:clamp(20px,4.400vw,64px)}.ws-lol>div{right:clamp(20px,4.400vw,64px);text-align:right}
+.ws-games h2{margin:0;font-size:clamp(28px,4.700vw,68px);line-height:1.1;font-weight:900;letter-spacing:-.04em;white-space:nowrap}
+.ws-games p{margin:10px 0 0;font-size:18px;font-weight:700}
+.ws-turn{animation:spin 40s linear infinite;transform-origin:300px 300px}
+.ws-flow{animation:ws-flow 6s linear infinite}
+@keyframes ws-flow{to{stroke-dashoffset:-120}}
+.ws-b footer{flex:none;min-height:84px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 clamp(20px,4.400vw,64px);font-size:16px}
+.ws-b footer span{color:#B4B2B6;text-align:right}
+/* C */
+.ws-c{background-color:#0B0C11;background-image:linear-gradient(#14161D 1px,transparent 1px),linear-gradient(90deg,#14161D 1px,transparent 1px);background-size:40px 40px;color:#F2F3F7}
+.ws-c h1{margin:auto 0;padding:0 clamp(20px,4.400vw,64px);font-size:min(12.200vw,22vh,176px);line-height:1.16;font-weight:900;letter-spacing:-.06em;white-space:nowrap}
+.ws-c h1 span{display:inline-block;background:#F2F3F7;color:#0B0C11;padding:0 .2em 0 .16em;margin-left:-.16em}
+.ws-bar{flex:none;height:3px;margin:0 clamp(20px,4.400vw,64px);background:#2A2D38;overflow:hidden}
+.ws-bar i{display:block;width:25%;height:3px;background:#F2F3F7;animation:ws-sweep 3.2s cubic-bezier(.6,0,.3,1) infinite}
+@keyframes ws-sweep{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
+.ws-c footer{flex:none;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px clamp(20px,4.400vw,64px) 48px;font-size:16px;line-height:1.7}
+.ws-c footer span,.ws-c footer .r{color:#A3A6B3}.ws-c footer .r{text-align:right}
+body.waiting #secnote{position:fixed;z-index:10;top:84px;left:50%;transform:translateX(-50%);width:min(760px,calc(100vw - 32px));margin:0}
+body.perfmode .ws *{animation:none!important}
+@media (prefers-reduced-motion:reduce){.ws *{animation:none!important}}
+@media (max-width:720px){
+  .ws-map text{display:none}
+  .ws-list{display:flex;flex-direction:column;gap:6px;padding:0 20px 40px;text-align:center}.ws-list span{color:#A79FAC;font-size:14px}
+  .ws-val{clip-path:polygon(0 0,100% 0,100% 47%,0 53%)!important}.ws-lol{clip-path:polygon(0 53.600%,100% 47.600%,100% 100%,0 100%)!important}
+  .ws-games svg{display:none}
+  .ws-games section.ws-val>div{bottom:58%}.ws-games section.ws-lol>div{bottom:24px}
+  .ws-b footer,.ws-c footer{flex-direction:column;align-items:flex-start;padding-top:16px;padding-bottom:24px}
+  .ws-b footer span,.ws-c footer .r{text-align:left}
+}
 body.waiting:not(.mode-lol) .top.island #tabs,body.waiting:not(.mode-lol) #lastBtn{display:none}
 
 /* ---------------- League champ select ---------------- */
