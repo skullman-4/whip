@@ -1509,34 +1509,11 @@ renderers.lolauto = async force => {
       <div class="pr-switches">${sw1("autoAccept", "자동 수락")}${sw1("autoBan", "프리셋 밴 자동 실행")}${sw1("autoPick", "프리셋 픽 자동 실행")}${sw1("autoBuild", "자동 빌드")}
         <label class="sub">대기(초) <input type="number" min="0" max="25" step="0.5" value="${lc.delay}" style="width:76px" onchange="saveCfg({lol:{delay:+this.value}})"></label></div>
       <p class="sub">자동 수락·밴·픽은 Riot 약관상 제재받을 수 있는 자동화예요. 켜는 건 본인 판단이에요.</p></section>
-    ${timersPanel(lc.timers || {})}
     <section class="panel pr-grid"><div class="pr-row pr-titles"><span></span><span class="pr-t">픽</span><span class="pr-t">밴</span></div>
       ${rows.map(([r, t, ic]) => `<div class="pr-row"><b>${ic} ${t}</b>${presetSlots(r, "pick")}${presetSlots(r, "ban")}</div>`).join("")}</section>
     <h3>최근 동작</h3><div class="panel log" id="events"></div>`;
   renderEvents();
 };
-function timersPanel(t) {
-  const on = t.enabled !== false;
-  const sl = (k, label, min, max, step, val, unit) => `<label class="tm-sl">${label}<input type="range" min="${min}" max="${max}" step="${step}" value="${val}"
-      oninput="this.nextElementSibling.textContent=this.value+'${unit}'" onchange="tmSet('${k}', +this.value / ${unit === "%" ? 100 : 1})"><b>${val}${unit}</b></label>`;
-  return `<section class="panel pr-head"><div class="sec-head a"><span class="gem"></span><h2>미니맵 타이머</h2><span class="line"></span></div>
-    <p class="sub">미니맵 위에 정글 몬스터가 나오기까지 남은 시간을 숫자로 띄워요. 일반 캠프는 게임 시작 후 <b>처음 생성</b>까지 세고, 그 뒤에는 (롤이 소환된 캠프를 이미 보여주니) 표시하지 않아요. 내가 캠프를 잡으면(크립 점수가 오르고 카메라가 그 캠프 위에 있을 때) <b>자동으로</b> 다시 나올 때까지 세기 시작해요. 못 잡고 가 보니 비어 있을 때는 <b>마우스를 미니맵의 그 캠프 위에 두고 단축키</b>를 누르세요. 용·바론·전령은 처치 시각부터 자동으로 세요(바론은 전령을 잡은 뒤부터). 롤 화면이 앞에 있고 테두리 없는 창 또는 창 모드일 때만 보여요.</p>
-    <div class="pr-switches"><label class="switch pill-sw"><input type="checkbox" ${on ? "checked" : ""} onchange="tmSet('enabled', this.checked)"><i></i>미니맵 타이머</label>
-      <label class="switch pill-sw"><input type="checkbox" ${t.auto !== false ? "checked" : ""} onchange="tmSet('auto', this.checked)"><i></i>위치·크기 자동 맞춤</label>
-      <label class="switch pill-sw"><input type="checkbox" ${t.auto_mark !== false ? "checked" : ""} onchange="tmSet('auto_mark', this.checked)"><i></i>캠프 처치 자동 인식</label>
-      <label class="switch pill-sw"><input type="checkbox" ${t.alive ? "checked" : ""} onchange="tmSet('alive', this.checked)"><i></i>소환된 캠프를 점으로 표시</label>
-      <label class="switch pill-sw"><input type="checkbox" ${t.estimate ? "checked" : ""} onchange="tmSet('estimate', this.checked)"><i></i>재생성 추정(~) 표시</label>
-      <label class="switch pill-sw"><input type="checkbox" ${t.left ? "checked" : ""} onchange="tmSet('left', this.checked)"><i></i>미니맵이 왼쪽에 있음(수동)</label>
-      <label class="tm-key">캠프 표시 키 <select onchange="tmSet('key', this.value)">${["F6", "F7", "F8", "F9", "INSERT", "HOME", "PAGEUP"].map(k => `<option ${((t.key || "F8") === k) ? "selected" : ""}>${k}</option>`).join("")}</select></label>
-      <button class="btn" onclick="tmPreview()">위치 맞추기 (20초 미리보기)</button></div>
-    <div class="tm-grid">${sl("size", "미니맵 크기", 15, 40, 0.5, Math.round((t.size ?? 0.27) * 1000) / 10, "%")}${sl("x", "가로 위치", 0, 20, 0.5, Math.round((t.x ?? 0) * 1000) / 10, "%")}
-      ${sl("y", "세로 위치", 0, 20, 0.5, Math.round((t.y ?? 0) * 1000) / 10, "%")}${sl("font", "글자 크기", 60, 200, 5, Math.round((t.font ?? 1) * 100), "%")}</div>
-    <p class="sub">"위치·크기 자동 맞춤"을 켜 두면 롤 게임 설정(미니맵 크기, 미니맵 좌우 반전)을 읽어서 알아서 맞춰요. 아래 슬라이더는 자동을 껐을 때, 또는 미세 조정(가로·세로 위치)에 써요. "위치 맞추기"를 누르면 20초 동안 노란 점선 틀과 +표시(용·바론 구덩이, 양쪽 본진)가 나와요. 그동안 롤 화면에서 <b>숫자패드 4·6·8·2</b>로 틀을 옮기고, <b>+ / -</b>로 크기를, <b>0</b>으로 처음 위치로 되돌릴 수 있고 자동으로 저장돼요.</p></section>`;
-}
-async function tmSet(k, v) {
-  try { cfg = await api("/api/config", { lol: { timers: { [k]: v } } }); } catch (e) { toast("실패: " + e.message); }
-}
-async function tmPreview() { try { await api("/api/lol/timers/preview", { on: true }); toast("20초 동안 미니맵 위치 틀을 보여줘요"); } catch (e) { toast("실패: " + e.message); } }
 function presetSlots(role, kind) {
   const ids = cfg.lol.roles[role][kind];
   return `<div class="pr-slots">${[0, 1, 2].map(i => {

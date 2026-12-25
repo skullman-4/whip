@@ -233,16 +233,6 @@ def status():
     return out
 
 
-DEFAULT_TIMERS = {"enabled": True, "size": 0.27, "x": 0.0, "y": 0.0, "font": 1.0, "left": False, "key": "F8", "auto": True}
-config.data["lol"].setdefault("timers", dict(DEFAULT_TIMERS))
-lol_timer_preview = {"until": 0}
-
-
-def lol_timers_preview(body):
-    lol_timer_preview["until"] = time.time() + 20 if body.get("on", True) else 0
-    return {"ok": True, "until": lol_timer_preview["until"]}
-
-
 def set_config(body):
     il = body.get("instalock")
     if isinstance(il, dict):
@@ -268,17 +258,6 @@ def set_config(body):
                 cur[k] = bool(lc[k])
         if "delay" in lc:
             cur["delay"] = min(25.0, max(0.0, float(lc["delay"] or 0)))
-        tm = lc.get("timers")
-        if isinstance(tm, dict):
-            t = cur.setdefault("timers", dict(DEFAULT_TIMERS))
-            for k in ("enabled", "left", "auto", "estimate", "alive", "auto_mark"):
-                if k in tm:
-                    t[k] = bool(tm[k])
-            if tm.get("key") in ("F6", "F7", "F8", "F9", "INSERT", "HOME", "PAGEUP"):
-                t["key"] = tm["key"]
-            for k, lo, hi in (("size", 0.1, 0.5), ("x", -0.1, 0.3), ("y", -0.1, 0.3), ("font", 0.6, 2.0), ("adj", 0.7, 1.4)):
-                if k in tm:
-                    t[k] = min(hi, max(lo, float(tm[k] or 0)))
         if isinstance(lc.get("roles"), dict):
             for role, v in lc["roles"].items():
                 if role in cur["roles"] and isinstance(v, dict):
@@ -579,7 +558,7 @@ def overlay_test_start(body):
 ROUTES_GET = {
     "/api/status": lambda q: status(),
     "/api/events": lambda q: list(events),
-    "/api/config": lambda q: dict(config.data, overlayTest=overlay_test["until"], lolTimersPreview=lol_timer_preview["until"],
+    "/api/config": lambda q: dict(config.data, overlayTest=overlay_test["until"],
                                   overlayCalib=overlay_calib if overlay_calib["until"] > time.time() else None),
     "/api/val/minimap": lambda q: val.minimap_settings(),
     "/api/relay": relay_status,
@@ -611,7 +590,6 @@ ROUTES_GET = {
 ROUTES_POST = {
     "/api/config": set_config,
     "/api/overlay/test": overlay_test_start,
-    "/api/lol/timers/preview": lol_timers_preview,
     "/api/overlay/calibrate": overlay_calibrate,
     "/api/relay/link": relay_link,
     "/api/relay/unlink": relay_unlink,
@@ -895,45 +873,6 @@ class OverlayKeeper(threading.Thread):
             time.sleep(3)
 
 
-LOL_ALIVE = os.path.join(DATA_DIR, "lol_overlay.alive")
-
-
-class LolOverlayKeeper(threading.Thread):
-    """Keeps the League minimap-timer overlay running (it draws only while the League game is in front)."""
-    daemon = True
-
-    def __init__(self):
-        super().__init__(name="lol-overlay-keeper")
-        self.started_at = 0
-
-    def alive(self):
-        try:
-            with open(LOL_ALIVE, "r", encoding="utf-8") as f:
-                return time.time() - json.load(f).get("t", 0) < 8
-        except (OSError, ValueError):
-            return False
-
-    def spawn(self):
-        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lol_overlay.py")
-        exe = sys.executable
-        pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
-        if os.path.exists(pyw):
-            exe = pyw
-        self.started_at = time.time()
-        subprocess.Popen([exe, "-I", script, str(PORT), str(os.getpid())], creationflags=0x08000000)
-        log("lol overlay start")
-
-    def run(self):
-        while True:
-            try:
-                on = (config.data["lol"].get("timers") or {}).get("enabled", True)
-                if on and not self.alive() and time.time() - self.started_at > 25:
-                    self.spawn()
-            except Exception as e:
-                log("lol overlay keeper error", repr(e))
-            time.sleep(3)
-
-
 # ---- "dodge after everyone locked": wait until the loading screen starts, then close VALORANT
 dodge_arm = {"on": False, "since": 0.0}
 
@@ -1061,7 +1000,6 @@ def main():
     srv.daemon_threads = True
     if "--no-overlay" not in sys.argv:
         OverlayKeeper().start()
-        LolOverlayKeeper().start()
     threading.Thread(target=dodge_watch, daemon=True).start()
     translator.start()
     updater.start()

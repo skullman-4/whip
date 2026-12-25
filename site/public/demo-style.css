@@ -1600,12 +1600,7 @@ table.sb.lsb th:nth-child(8){width:250px!important}
 table.sb.lsb td{overflow:hidden;text-overflow:ellipsis}
 table.sb.lsb td:nth-child(8){overflow:visible}
 
-/* minimap timer settings */
-.tm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 24px;margin:12px 0 8px}
-.tm-sl{display:grid;grid-template-columns:84px 1fr 52px;gap:10px;align-items:center;color:var(--dim);font-size:13px}
-.tm-sl b{color:var(--text);text-align:right;font:700 12px var(--mono)}
 
-.tm-key{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px}
 
 /* between the two LoL scoreboards */
 .ms{display:grid;grid-template-columns:1fr minmax(260px,420px) 1fr;gap:20px;align-items:center;margin:14px 0;padding:14px 18px;border:1px solid var(--line);border-radius:2px;background:#0f1218}

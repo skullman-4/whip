@@ -225,7 +225,7 @@
   // ---- settings (kept in memory only)
   const cfg = {
     instalock: { enabled: false, agents: [], favorites: [], delay: 11, lock: true, random: false, acknowledged: false },
-    lol: { autoAccept: true, autoBan: true, autoPick: true, autoBuild: false, delay: 0, timers: {},
+    lol: { autoAccept: true, autoBan: true, autoPick: true, autoBuild: false, delay: 0,
       roles: { top: { pick: [86], ban: [122] }, jungle: { pick: [64, 254], ban: [238] }, middle: { pick: [103], ban: [238] }, bottom: { pick: [222], ban: [51] }, utility: { pick: [412], ban: [111] }, default: { pick: [], ban: [] } } },
     ui: { sound: false }, overlay: { enabled: true, pregame: true, table: true, postmatch: true, key: "TAB", side: "right", scale: 1, callouts: {} },
     translator: { enabled: false, target: "ko", overlay: true, dm: false }, phone: { enabled: false }, chatfx: { enabled: false, speed: "normal" },
