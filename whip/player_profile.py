@@ -1,4 +1,6 @@
 """Player profile: recent-match analysis for any player (opened from a lobby card)."""
+import time
+
 from common import HttpError, log
 
 WEAPON_GROUPS = {
@@ -19,8 +21,9 @@ def _attacker(i, half):
 
 
 def history(val, puuid, n, queue=None):
-    """The newest n match ids. Riot rejects more than 20 per request (MATCH_HISTORY_INVALID_INDICES), so page."""
-    out = []
+    """The newest n match ids, and how many Riot has in all. More than 20 per request is rejected
+    (MATCH_HISTORY_INVALID_INDICES), so page."""
+    out, total = [], 0
     for start in range(0, n, 20):
         end = min(n, start + 20)
         try:
@@ -32,9 +35,22 @@ def history(val, puuid, n, queue=None):
             break                                   # fewer matches than asked: keep what we have
         page = res.get("History") or []
         out += page
+        total = res.get("Total") or len(out)
         if len(page) < end - start:
             break
-    return out
+    return out, total
+
+
+def _details(val, mid):
+    """One match, waiting a little when Riot says we ask too fast (loading a whole history does that)."""
+    for wait in (3, 8, 15, 30, None):
+        try:
+            return val.match_details(mid)
+        except HttpError as e:
+            if e.status != 429 or wait is None:
+                log("profile match failed", e.status)
+                return None
+            time.sleep(wait)
 
 
 def build(val, puuid, n=10, queue=None):
@@ -43,7 +59,7 @@ def build(val, puuid, n=10, queue=None):
     hit = val.cache.get(("profile", puuid, n, queue), 300)
     if hit:
         return hit
-    hist = history(val, puuid, n, queue)
+    hist, total = history(val, puuid, n, queue)
     comp = {}
     rr_hist = []
     try:
@@ -66,10 +82,8 @@ def build(val, puuid, n=10, queue=None):
     pistol_weapons = {}
     matches, points, plants = [], [], []
     for x in hist:
-        try:
-            d = val.match_details(x["MatchID"])
-        except HttpError as e:
-            log("profile match failed", e.status)
+        d = _details(val, x["MatchID"])
+        if not d:
             continue
         info = d["matchInfo"]
         me = next((p for p in d["players"] if p["subject"] == puuid), None)
@@ -221,7 +235,7 @@ def build(val, puuid, n=10, queue=None):
     k = max(1, tot["k"])
     counted = sum(1 for mm in matches if mm.get("rounds"))
     out = {
-        "puuid": puuid, "n": n, "count": len(matches), "counted": counted, "matches": matches, "rr": rr_hist,
+        "puuid": puuid, "n": n, "total": total, "count": len(matches), "counted": counted, "matches": matches, "rr": rr_hist,
         "totals": {"k": tot["k"], "d": tot["d"], "a": tot["a"], "wins": tot["wins"], "losses": tot["losses"],
                    "rounds": tot["rounds"], "fk": tot["fk"], "multi": tot["multi"], "plants": tot["plants"], "defuses": tot["defuses"]},
         "flow": {"kd": round(tot["k"] / max(1, tot["d"]), 2), "kda": round((tot["k"] + tot["a"]) / max(1, tot["d"]), 2),

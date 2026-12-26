@@ -1734,3 +1734,4 @@ table.sb.lsb td:nth-child(8){overflow:visible}
 @media (max-width:1100px){.sr-layout{grid-template-columns:1fr}.sr-m{grid-template-columns:40px 92px 26px 62px 28px 40px minmax(0,1fr) 40px 78px}.sr-m>.c:nth-last-child(-n+3){display:none}}
 @media (max-width:640px){.sr-big{grid-template-columns:repeat(2,1fr)}.sr-grid{grid-template-columns:repeat(3,1fr)}.sr-score{grid-template-columns:repeat(4,1fr)}.sr-score .main{grid-column:1/-1}.sr-chart{display:none}.sr-strip{grid-template-columns:repeat(4,1fr)}
   .sr-m{grid-template-columns:40px minmax(0,1fr) 62px 28px 78px}.sr-m>.rk,.sr-m>.tags,.sr-m>.grade~.c:not(:nth-last-child(4)){display:none}.sr-table th:nth-child(n+5),.sr-table td:nth-child(n+5){display:none}}
+.sr-morebar{display:flex;gap:8px}.sr-morebar .btn{flex:1}

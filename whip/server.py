@@ -679,7 +679,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/val/tracker/([0-9a-f-]{36})", path)
         if m:
             q = urllib.parse.parse_qs(urlparse(self.path).query)
-            n = max(5, min(30, int((q.get("n") or ["10"])[0])))
+            n = max(5, min(500, int((q.get("n") or ["10"])[0])))
             queue = (q.get("queue") or [None])[0]
             return self._run(lambda pu: dict(player_profile.build(val, pu, n, queue), rank=val.rank(pu),
                                              name=val.names([pu]).get(pu, "")), m.group(1))

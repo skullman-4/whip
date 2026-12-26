@@ -2416,7 +2416,7 @@ async function srSearch(q) {
   q = (q || "").trim();
   if (!q) return;
   const input = $("#sr-q"); if (input) input.value = q;
-  Object.assign(sr, { q, data: null, err: "", n: 10 });
+  Object.assign(sr, { q, data: null, err: "", n: 10, all: false });
   if (!q.includes("#")) { sr.err = "태그까지 입력해 주세요. 예: 닉네임#KR1"; return srPaint(); }
   const seq = ++sr.seq;
   sr.busy = true; srPaint();
@@ -2443,8 +2443,20 @@ async function srLoad(quiet) {
   }
   srPaint();
 }
-function srQueue(q) { sr.queue = q; sr.n = 10; sr.data = null; srLoad(); }
-function srMore(btn) { btn.disabled = true; btn.textContent = "불러오는 중…"; sr.n = Math.min(30, sr.n + 10); srLoad(true); }
+function srQueue(q) { sr.queue = q; sr.n = 10; sr.data = null; sr.all = false; srLoad(); }
+// one more page, or (all) page after page up to everything Riot keeps; a new search or another mode stops it
+async function srMore(all) {
+  if (sr.more) return;
+  const who = sr.puuid, queue = sr.queue, same = () => sr.puuid === who && sr.queue === queue && sr.data;
+  sr.more = true; sr.all = all; srPaint();
+  do {
+    const want = sr.data.n + (all ? 20 : 10);
+    sr.n = want;
+    await srLoad(true);
+    if (!same() || sr.data.n !== want) break;                  // failed, or the page changed
+  } while (sr.all && sr.data.n < sr.data.total);
+  sr.more = false; sr.all = false; srPaint();
+}
 
 // per agent / role / map sums from the match rows (free-for-all games have no rounds and are left out)
 function srGroup(ms, key) {
@@ -2536,6 +2548,8 @@ function srView(p) {
   return head + queueBar + `<div class="sr-layout">${side}<div class="sr-main">${overview}${agentTable}
     <div class="sr-card"><h3>최근 ${p.count}경기</h3><div class="sr-strip">${strip}</div></div>
     <div class="sr-list">${days.map(dayBlock).join("")}</div>
-    ${p.n < 30 && p.count >= p.n ? `<button class="btn pf-more" onclick="srMore(this)">10경기 더 불러오기</button>` : ""}
-    <p class="sub">불러온 ${p.count}경기 기준이에요. Whip 점수는 트래커 점수와 다를 수 있어요.</p></div></div>`;
+    ${p.n < p.total ? (sr.more
+      ? `<button class="btn pf-more" disabled>불러오는 중… (${p.count} / ${p.total}경기)</button>`
+      : `<div class="sr-morebar"><button class="btn pf-more" onclick="srMore(false)">10경기 더 불러오기</button><button class="btn pf-more" onclick="srMore(true)">전체 ${p.total}경기 불러오기</button></div>`) : ""}
+    <p class="sub">전체 ${p.total || p.count}경기 중 불러온 ${p.count}경기 기준이에요. Riot이 보관하는 경기까지만 볼 수 있어요. Whip 점수는 트래커 점수와 다를 수 있어요.</p></div></div>`;
 }
