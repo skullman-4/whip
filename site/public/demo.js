@@ -153,6 +153,15 @@
     const games = history().slice(0, 4).map(m => ({ id: m.id, result: m.won ? "W" : "L", agent: m.agent, map: m.map, queue: m.queue, score: m.score, k: m.kills, d: m.deaths, a: m.assists, rr: m.comp.rr }));
     return { games, wins: 3, losses: 1, rr: 45, hasRR: true, streak: { kind: "W", n: 2 }, since: now - 4 * 3600000 };
   };
+  function tracker(n) {
+    const p = profile("demo-0", n), me = RAW[0];
+    const matches = p.matches.map((m, i) => ({ ...m, kast: 64 + (i * 7) % 20, dd: [31, 12, -18, 24, 6, -9][i % 6], fk: i % 4, place: 1 + (i * 3) % 9,
+      multi: { 3: i % 3 ? 0 : 1, 4: i === 1 ? 1 : 0, 5: 0 }, clutches: i % 4 === 0 ? [2] : [], grade: score(i) }));
+    return { ...p, totals: { ...p.totals, wins: matches.filter(m => m.won).length, losses: matches.filter(m => !m.won).length }, matches, count: matches.length, counted: matches.length, n, level: me[5], card: G.cards[0], name: me[0],
+      rank: { tier: me[2], rr: me[3], peak: me[4], peakAct: G.act, games: me[6], wins: me[7], leaderboard: 0 },
+      arms: [[skin(me[10]).weapon, 61], [(G.weapons || [])[1]?.uuid, 24]].filter(x => x[0]),
+      detail: { kast: 74.2, dd: 14, flawless: 9, aces: 1, head: 182, body: 371, legs: 34 }, grade: score(1) };
+  }
   function profile(puuid, n) {
     const i = +String(puuid).replace(/\D/g, "") || 0, me = RAW[i] || RAW[0];
     const maps = ["Ascent", "Bind", "Haven"].map(mp), pts = [];
@@ -264,6 +273,8 @@
     if (path === "/api/val/last") return { id: "m0" };
     if (path.startsWith("/api/val/match/")) return analysis(path.split("/").pop());
     if (path.startsWith("/api/val/profile/")) return profile(path.split("/").pop(), +q.get("n") || 10);
+    if (path === "/api/val/lookup") { const id = (q.get("id") || "").trim(); return { puuid: "demo-0", name: id }; }
+    if (path.startsWith("/api/val/tracker/")) return tracker(+q.get("n") || 10);
     if (path === "/api/val/session") return session();
     if (path === "/api/val/store") return store();
     if (path === "/api/val/loadout") return copy(loadout);

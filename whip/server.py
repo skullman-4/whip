@@ -671,7 +671,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._run(ROUTES_GET[path], None)
         m = re.fullmatch(r"/api/val/match/([0-9a-f-]{36})", path)
         if m:
-            return self._run(val.match_analysis, m.group(1))
+            who = urllib.parse.parse_qs(urlparse(self.path).query).get("as", [None])[0]
+            return self._run(lambda mid: val.match_analysis(mid, who), m.group(1))
+        if path == "/api/val/lookup":
+            q = urllib.parse.parse_qs(urlparse(self.path).query)
+            return self._run(val.lookup, (q.get("id") or [""])[0])
+        m = re.fullmatch(r"/api/val/tracker/([0-9a-f-]{36})", path)
+        if m:
+            q = urllib.parse.parse_qs(urlparse(self.path).query)
+            n = max(5, min(30, int((q.get("n") or ["10"])[0])))
+            queue = (q.get("queue") or [None])[0]
+            return self._run(lambda pu: dict(player_profile.build(val, pu, n, queue), rank=val.rank(pu),
+                                             name=val.names([pu]).get(pu, "")), m.group(1))
         m = re.fullmatch(r"/api/val/recent/([0-9a-f-]{36})", path)
         if m:
             q = urllib.parse.parse_qs(urlparse(self.path).query).get("queue", [None])[0]

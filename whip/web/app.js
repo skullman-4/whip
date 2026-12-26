@@ -906,9 +906,9 @@ const GRADE_COL = { S: "#f2c14e", A: "#9be15d", B: "#7c8cff", C: "#b0b6c6", D: "
 const signed = (v, d = 0) => (v >= 0 ? "+" : "") + Number(v).toFixed(d);
 const deltaChip = (v, d = 0) => v == null || isNaN(v) ? "" : `<span class="dchip ${v >= 0 ? "up" : "down"}">${signed(v, d)}</span>`;
 
-async function openMatch(id) {
+async function openMatch(id, as) {
   modal(`<div class="empty">분석 중…</div>`, "wide");
-  try { modal(analysisView(await api("/api/val/match/" + id)), "wide"); }
+  try { modal(analysisView(await api("/api/val/match/" + id + (as ? "?as=" + as : ""))), "wide"); }
   catch (e) { modal(errBox(e)); }
 }
 
@@ -2387,3 +2387,151 @@ async function riotLaunch(product) {
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.type === "range") paint(n); all(n); } }))).observe(document.documentElement, { childList: true, subtree: true });
   all(document);
 })();
+
+// ================================================================ player search (Riot ID -> stats page)
+const SR_QUEUES = [["competitive", "경쟁전"], ["unrated", "일반전"], ["swiftplay", "신속플레이"], ["", "전체"]];
+const ROLE_KO = { Duelist: "타격대", Controller: "전략가", Initiator: "척후대", Sentinel: "감시자" };
+let sr = { q: "", puuid: "", name: "", queue: "competitive", n: 10, data: null, err: "", busy: false, seq: 0 };
+const srRecent = () => { try { return JSON.parse(localStorage.getItem("whip-search") || "[]"); } catch { return []; } };
+renderers.search = () => {
+  const el = $("#tab-search");
+  if (!status.riot) { el.innerHTML = notRiot(); delete el.dataset.built; return; }
+  if (el.dataset.built && $("#sr-q")) return;
+  el.dataset.built = 1;
+  el.innerHTML = `<form class="sr-bar" onsubmit="srSearch($('#sr-q').value);return false">
+      <input id="sr-q" autocomplete="off" spellcheck="false" placeholder="닉네임#태그 (예: Whip#KR1)" value="${esc(sr.q)}">
+      <button class="btn primary">검색</button></form><div id="sr-recent"></div><div id="sr-body"></div>`;
+  srPaint();
+};
+function srPaint() {
+  const box = $("#sr-body");
+  if (!box) return;
+  $("#sr-recent").innerHTML = srRecent().map(x => `<button class="sr-chip" onclick="srSearch(this.textContent)">${esc(x)}</button>`).join("");
+  box.innerHTML = sr.busy ? `<div class="empty">전적을 불러오는 중… (최근 ${sr.n}경기)</div>`
+    : sr.err ? `<div class="empty">${esc(sr.err)}</div>`
+    : sr.data ? srView(sr.data)
+    : `<div class="empty"><b>플레이어 검색</b>닉네임과 태그를 함께 입력하세요. 같은 서버의 플레이어만 볼 수 있어요.</div>`;
+}
+async function srSearch(q) {
+  q = (q || "").trim();
+  if (!q) return;
+  const input = $("#sr-q"); if (input) input.value = q;
+  Object.assign(sr, { q, data: null, err: "", n: 10 });
+  if (!q.includes("#")) { sr.err = "태그까지 입력해 주세요. 예: 닉네임#KR1"; return srPaint(); }
+  const seq = ++sr.seq;
+  sr.busy = true; srPaint();
+  try {
+    const r = await api("/api/val/lookup?id=" + encodeURIComponent(q));
+    if (seq !== sr.seq) return;
+    if (!r.puuid) throw new Error("그런 플레이어를 찾지 못했어요. 닉네임과 태그를 확인해 주세요.");
+    Object.assign(sr, { puuid: r.puuid, name: r.name });
+    localStorage.setItem("whip-search", JSON.stringify([r.name, ...srRecent().filter(x => x !== r.name)].slice(0, 6)));
+    await srLoad();
+  } catch (e) { if (seq === sr.seq) { sr.busy = false; sr.err = e.message; srPaint(); } }
+}
+async function srLoad(quiet) {
+  const seq = ++sr.seq;
+  if (!quiet) { sr.busy = true; sr.err = ""; srPaint(); }
+  try {
+    const d = await api(`/api/val/tracker/${sr.puuid}?n=${sr.n}&queue=${sr.queue}`);
+    if (seq !== sr.seq) return;
+    Object.assign(sr, { data: d, busy: false });
+  } catch (e) { if (seq !== sr.seq) return; Object.assign(sr, { busy: false, err: e.message }); }
+  srPaint();
+}
+function srQueue(q) { sr.queue = q; sr.n = 10; sr.data = null; srLoad(); }
+function srMore(btn) { btn.disabled = true; btn.textContent = "불러오는 중…"; sr.n = Math.min(30, sr.n + 10); srLoad(true); }
+
+// per agent / role / map sums from the match rows (free-for-all games have no rounds and are left out)
+function srGroup(ms, key) {
+  const out = {};
+  for (const m of ms) {
+    const id = key(m);
+    if (!id || !m.rounds) continue;
+    const g = out[id] ||= { id, n: 0, w: 0, k: 0, d: 0, a: 0, r: 0, adr: 0, acs: 0, dd: 0 };
+    g.n++; g.w += m.won === true; g.k += m.k; g.d += m.d; g.a += m.a; g.r += m.rounds;
+    g.adr += m.adr * m.rounds; g.acs += m.acs * m.rounds; g.dd += m.dd * m.rounds;
+  }
+  return Object.values(out).sort((a, b) => b.n - a.n || b.w - a.w);
+}
+const srPct = (a, b) => b ? Math.round(100 * a / b) : 0;
+const srKd = (k, d) => (k / Math.max(1, d)).toFixed(2);
+
+function srView(p) {
+  const D_ = p.detail, F = p.flow, T = p.totals, R = p.rank || {};
+  const t = tierInfo(R.tier), pk = tierInfo(R.peak);
+  const [gn, tag] = (p.name || sr.name || "").split("#");
+  const games = p.matches.filter(m => m.rounds);
+  const winPct = srPct(T.wins, p.counted);
+  const stat = (l, v, cls = "") => `<div class="sr-stat ${cls}"><small>${l}</small><b>${v}</b></div>`;
+  const shots = D_.head + D_.body + D_.legs;
+  const roles = srGroup(games, m => D.agents[m.agent]?.role);
+  const maps = srGroup(games, m => m.map).sort((a, b) => b.w / b.n - a.w / a.n || b.n - a.n).slice(0, 5);
+  const agents = srGroup(games, m => m.agent).slice(0, 3);
+  const queueBar = `<div class="sr-queues">${SR_QUEUES.map(([id, l]) => `<button class="${sr.queue === id ? "on" : ""}" onclick="srQueue('${id}')">${l}</button>`).join("")}</div>`;
+  const head = `<div class="sr-head" style="--art:url('${p.card ? `https://media.valorant-api.com/playercards/${p.card}/wideart.png` : ""}')">
+      <h1>${esc(gn || "플레이어")}<small>#${esc(tag || "")}</small></h1><span>레벨 ${p.level || "-"}</span></div>`;
+  if (!p.matches.length) return head + queueBar + `<div class="empty">이 모드의 최근 경기가 없어요.</div>`;
+
+  const side = `<div class="sr-side">
+    <div class="sr-card"><h3>티어</h3>
+      <div class="sr-rank">${t.icon && R.tier ? `<img src="${t.icon}">` : ""}<div><small>현재</small><b style="color:${R.tier ? t.color : "var(--dim)"}">${R.tier ? esc(t.name) : "Unranked"}</b><small>${R.tier ? R.rr + " RR" : ""}${R.leaderboard ? ` · #${R.leaderboard}` : ""}</small></div></div>
+      <div class="sr-rank">${pk.icon && R.peak ? `<img src="${pk.icon}">` : ""}<div><small>최고</small><b style="color:${R.peak ? pk.color : "var(--dim)"}">${R.peak ? esc(pk.name) : "Unranked"}</b><small>${esc(actLabel(R.peakAct))}</small></div></div></div>
+    ${shots ? `<div class="sr-card"><h3>정확도</h3>${[["머리", D_.head], ["몸통", D_.body], ["다리", D_.legs]].map(([l, v]) =>
+      `<div class="sr-acc"><span>${l}</span><i style="--w:${100 * v / shots}%"></i><b>${(100 * v / shots).toFixed(1)}%</b><small>${fmt(v)}</small></div>`).join("")}</div>` : ""}
+    ${roles.length ? `<div class="sr-card"><h3>역할군</h3>${roles.map(g => `<div class="sr-line"><div><b>${esc(ROLE_KO[g.id] || g.id)}</b><small>승률 ${srPct(g.w, g.n)}% · ${g.w}승 ${g.n - g.w}패</small></div>
+      <div class="r"><b>KDA ${((g.k + g.a) / Math.max(1, g.d)).toFixed(2)}</b><small>${g.k} / ${g.d} / ${g.a}</small></div></div>`).join("")}</div>` : ""}
+    ${p.arms.length ? `<div class="sr-card"><h3>주 무기</h3>${p.arms.map(([id, c]) => { const w = D.weapons[id] || {}; return `<div class="sr-line">${w.icon ? `<img class="sr-gun" src="${w.icon}">` : ""}<div><b>${esc(w.name || "?")}</b></div><div class="r"><b>${c}</b><small>킬</small></div></div>`; }).join("")}</div>` : ""}
+    ${maps.length ? `<div class="sr-card"><h3>맵</h3>${maps.map(g => `<div class="sr-line"><div><b>${esc(mapInfo(g.id).name)}</b></div><div class="r"><b>${srPct(g.w, g.n)}%</b><small>${g.w}승 ${g.n - g.w}패</small></div></div>`).join("")}</div>` : ""}
+  </div>`;
+
+  const G = p.grade;
+  const overview = `<div class="sr-card sr-over">
+      <div class="sr-top">${t.icon && R.tier ? `<img src="${t.icon}">` : ""}<div><small>${R.tier ? esc(t.name) : "Unranked"}</small><b>${R.tier ? R.rr : 0} RR</b></div>
+        <div class="sr-ring" style="--p:${winPct}"><div><b class="w">${T.wins}승</b><b class="l">${T.losses}패</b></div></div>
+        <div class="sr-chart">${p.rr.length > 1 ? rrChart(p.rr) : ""}</div></div>
+      <div class="sr-big">${stat("라운드당 피해량", F.adr)}${stat("K/D", F.kd)}${stat("헤드샷", F.hs + "%")}${stat("승률", winPct + "%")}</div>
+      <div class="sr-grid">${stat("승리", T.wins)}${stat("KAST", D_.kast + "%")}${stat("라운드당 피해 차이", signed(D_.dd))}${stat("킬", fmt(T.k))}${stat("데스", fmt(T.d))}${stat("어시스트", fmt(T.a))}
+        ${stat("ACS", F.acs)}${stat("KDA", F.kda)}${stat("라운드당 킬", p.style.killsPerRound)}${stat("첫 킬", T.fk)}${stat("무실점 라운드", D_.flawless)}${stat("에이스", D_.aces)}</div>
+      ${G ? `<div class="sr-score g${G.grade}"><div class="main"><i>${G.grade}</i><div><small>Whip 점수</small><b>${G.value}<em>/1000</em></b></div></div>
+        ${stat("승률", G.win + "%")}${stat("KAST", G.kast + "%")}${stat("ACS", G.acs)}${stat("피해 차이", signed(G.dd))}</div>` : ""}
+    </div>`;
+
+  const agentTable = agents.length ? `<div class="sr-card"><h3>주 요원</h3><table class="sr-table"><tr><th>요원</th><th>경기</th><th>승률</th><th>K/D</th><th>ADR</th><th>ACS</th><th>피해 차이</th></tr>
+    ${agents.map(g => `<tr><td><img src="${agentImg(g.id)}">${esc(D.agents[g.id]?.name || "")}</td><td>${g.n}</td><td>${srPct(g.w, g.n)}%</td><td>${srKd(g.k, g.d)}</td>
+      <td>${Math.round(g.adr / g.r)}</td><td>${Math.round(g.acs / g.r)}</td><td>${signed(g.dd / g.r)}</td></tr>`).join("")}</table></div>` : "";
+
+  const days = [];
+  for (const m of p.matches) {
+    const day = new Date(m.start).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
+    if (!days.length || days[days.length - 1].day !== day) days.push({ day, list: [] });
+    days[days.length - 1].list.push(m);
+  }
+  const row = m => {
+    const res = m.won === true ? "win" : m.won === false ? "loss" : "draw";
+    const ti = tierInfo(m.tier), g = m.grade;
+    const tags = [];
+    if (m.multi) for (const [k, l] of [[5, "에이스"], [4, "4K"], [3, "3K"]]) if (m.multi[k]) tags.push(l + (m.multi[k] > 1 ? ` x${m.multi[k]}` : ""));
+    for (const v of (m.clutches || []).slice(0, 2)) tags.push(`1대${v} 클러치`);
+    const col = (l, v) => `<div class="c"><small>${l}</small><b>${v ?? "—"}</b></div>`;
+    return `<div class="sr-m ${res}" onclick="openMatch('${m.id}', '${p.puuid}')"><img class="ag" src="${agentImg(m.agent)}">
+      <div class="mp"><small>${esc(QUEUES[m.queue] ?? m.queue)}</small><b>${esc(mapInfo(m.map).name)}</b><em>${m.place}위</em></div>
+      ${ti.icon && m.tier ? `<img class="rk" src="${ti.icon}">` : `<span class="rk"></span>`}
+      <div class="c sc"><small>스코어</small><b>${m.score ? `<span class="w">${m.score[0]}</span> : <span class="l">${m.score[1]}</span>` : "—"}</b></div>
+      ${g ? `<div class="grade g${g.grade}"><span>${g.grade}</span></div><div class="c"><small>점수</small><b>${g.value}</b></div>` : `<div></div><div></div>`}
+      <div class="tags">${tags.slice(0, 3).map(x => `<span>${x}</span>`).join("")}</div>
+      ${col("K/D", srKd(m.k, m.d))}${col("K / D / A", `${m.k} / ${m.d} / ${m.a}`)}${col("피해 차이", m.dd != null ? signed(m.dd) : null)}${col("HS%", m.hs)}${col("ACS", m.acs)}</div>`;
+  };
+  const strip = games.slice(0, 8).map(m => `<div class="${m.won === true ? "win" : m.won === false ? "loss" : "draw"}"><small>${ago(m.start)}</small><b>${m.score ? m.score.join(" : ") : "—"}</b><em>K/D ${srKd(m.k, m.d)}</em></div>`).join("");
+  const dayBlock = ({ day, list }) => {
+    const c = list.filter(m => m.rounds);
+    const k = c.reduce((a, m) => a + m.k, 0), d = c.reduce((a, m) => a + m.d, 0);
+    return `<div class="sr-day"><b>${day}</b><span>${c.filter(m => m.won === true).length}승 ${c.filter(m => m.won === false).length}패</span>${c.length ? `<em>K/D ${srKd(k, d)}</em>` : ""}</div>${list.map(row).join("")}`;
+  };
+
+  return head + queueBar + `<div class="sr-layout">${side}<div class="sr-main">${overview}${agentTable}
+    <div class="sr-card"><h3>최근 ${p.count}경기</h3><div class="sr-strip">${strip}</div></div>
+    <div class="sr-list">${days.map(dayBlock).join("")}</div>
+    ${p.n < 30 && p.count >= p.n ? `<button class="btn pf-more" onclick="srMore(this)">10경기 더 불러오기</button>` : ""}
+    <p class="sub">불러온 ${p.count}경기 기준이에요. Whip 점수는 트래커 점수와 다를 수 있어요.</p></div></div>`;
+}

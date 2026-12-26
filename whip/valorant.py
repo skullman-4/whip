@@ -6,6 +6,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import time
+import urllib.parse
 
 import encounters
 import playstyle
@@ -228,6 +229,27 @@ class Valorant:
             except HttpError as e:
                 log("names failed", e)
         return out
+
+    def lookup(self, riot_id):
+        """Riot ID ("name#tag") -> player, asked from the Riot Client on this PC."""
+        name, _, tag = str(riot_id or "").strip().rpartition("#")
+        name, tag = name.strip(), tag.strip()
+        if not name or not tag:
+            return {"notFound": True}
+        try:
+            res = self.local_req("GET", "/player-account/aliases/v1/lookup?gameName=%s&tagLine=%s"
+                                 % (urllib.parse.quote(name), urllib.parse.quote(tag)))
+        except HttpError as e:
+            if e.status in (400, 404) and "RESOURCE_NOT_FOUND" not in (e.body or ""):
+                log("lookup unavailable", e.status, (e.body or "")[:200])
+            return {"notFound": True, "status": e.status}
+        hit = (res[0] if isinstance(res, list) and res else res if isinstance(res, dict) else None) or {}
+        puuid = hit.get("puuid")
+        if not puuid:
+            return {"notFound": True}
+        al = hit.get("alias") or hit
+        full = "%s#%s" % (al.get("game_name") or al.get("gameName") or name, al.get("tag_line") or al.get("tagLine") or tag)
+        return {"puuid": puuid, "name": self.cache.put(("name", puuid), full)}
 
     def current_act(self):
         hit = self.cache.get("act", 3600)
@@ -759,12 +781,12 @@ class Valorant:
             "comp": comp,
         }
 
-    def match_analysis(self, mid):
+    def match_analysis(self, mid, who=None):
         """Per-player stats for one match: ACS, KDA, ADR, HS%, first kills/deaths, rating vs lobby."""
         d = self.match_details(mid)
         info = d["matchInfo"]
-        me = self.puuid
         players = {p["subject"]: p for p in d["players"]}
+        me = who if who in players else self.puuid          # "who": a searched player's point of view
         team_of = {s: p.get("teamId") for s, p in players.items()}
         rounds = d.get("roundResults") or []
         nrounds = max(1, len(rounds))

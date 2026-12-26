@@ -18,11 +18,14 @@ def _attacker(i, half):
     return "Red" if (i - 2 * half) % 2 == 0 else "Blue"
 
 
-def build(val, puuid, n=10):
-    hit = val.cache.get(("profile", puuid, n), 300)
+def build(val, puuid, n=10, queue=None):
+    import playstyle                                # imported here: playstyle imports this module
+    queue = queue if isinstance(queue, str) and queue.replace("_", "").isalnum() else None
+    hit = val.cache.get(("profile", puuid, n, queue), 300)
     if hit:
         return hit
-    hist = val.req("GET", "pd", "/match-history/v1/history/%s?startIndex=0&endIndex=%d" % (puuid, n)).get("History") or []
+    hist = val.req("GET", "pd", "/match-history/v1/history/%s?startIndex=0&endIndex=%d%s"
+                   % (puuid, n, ("&queue=" + queue) if queue else "")).get("History") or []
     comp = {}
     rr_hist = []
     try:
@@ -37,7 +40,9 @@ def build(val, puuid, n=10):
 
     tot = dict(k=0, d=0, a=0, score=0, rounds=0, dmg=0, h=0, b=0, l=0, fk=0, fd=0, firstDuels=0, multi=0, plants=0,
                defuses=0, tradedDeaths=0, tradeKills=0, clutchTries=0, clutchWins=0, wins=0, losses=0, buyRounds=0,
-               econRounds=0, pistolRounds=0, pistolShield=0)
+               econRounds=0, pistolRounds=0, pistolShield=0, kast=0, taken=0, flawless=0, aces=0)
+    wuuid = {}                                      # kills by exact weapon
+    level, card = 0, None
     wkills = {g: 0 for g in WEAPON_GROUPS}
     wbuys = {g: 0 for g in WEAPON_GROUPS}
     pistol_weapons = {}
@@ -54,6 +59,8 @@ def build(val, puuid, n=10):
             continue
         team_of = {p["subject"]: p["teamId"] for p in d["players"]}
         my_team = me["teamId"]
+        level = level or me.get("accountLevel") or 0        # history is newest first
+        card = card or me.get("playerCard")
         teams = {t["teamId"]: t for t in d.get("teams") or []}
         team_mode = len(teams) == 2
         queue = info.get("queueID") or ""
@@ -69,7 +76,8 @@ def build(val, puuid, n=10):
                             "adr": None, "acs": None, "hs": None, "rounds": None, "rr": None, "score": None,
                             "place": kills.index(st.get("kills", 0)) + 1, "of": len(d["players"])})
             continue
-        m = dict(k=st.get("kills", 0), d=st.get("deaths", 0), a=st.get("assists", 0), dmg=0, h=0, b=0, l=0)
+        m = dict(k=st.get("kills", 0), d=st.get("deaths", 0), a=st.get("assists", 0), dmg=0, h=0, b=0, l=0,
+                 kast=0, taken=0, rw=0, fk=0, c=[], multi={3: 0, 4: 0, 5: 0})
         for i, r in enumerate(rounds):
             side = "attack" if _attacker(i, half) == my_team else "defense"
             kills = []
@@ -84,17 +92,32 @@ def build(val, puuid, n=10):
                         m["l"] += dm.get("legshots", 0)
                 for k in ps.get("kills") or []:
                     kills.append(k)
+                for dm in ps.get("damage") or []:
+                    if dm.get("receiver") == puuid:
+                        m["taken"] += dm.get("damage", 0)
             kills.sort(key=lambda k: k.get("roundTime", k.get("timeSinceRoundStartMillis", 0)))
             t_of = lambda k: k.get("roundTime", k.get("timeSinceRoundStartMillis", 0))
             my_kills = [k for k in kills if k.get("killer") == puuid]
             if len(my_kills) >= 3:
                 tot["multi"] += 1
+                m["multi"][min(len(my_kills), 5)] += 1
+                tot["aces"] += len(my_kills) >= 5
+            m["kast"] += playstyle._kast(kills, puuid, team_of)
+            won_round = r.get("winningTeam") == my_team
+            m["rw"] += won_round
+            tot["flawless"] += won_round and not any(team_of.get(k.get("victim")) == my_team for k in kills)
+            for k in my_kills:
+                fd_ = k.get("finishingDamage") or {}
+                item_ = fd_.get("damageItem", "").lower()
+                if fd_.get("damageType") == "Weapon" and item_:
+                    wuuid[item_] = wuuid.get(item_, 0) + 1
             # first duel
             if kills:
                 f = kills[0]
                 if puuid in (f.get("killer"), f.get("victim")):
                     tot["firstDuels"] += 1
                     tot["fk" if f.get("killer") == puuid else "fd"] += 1
+                    m["fk"] += f.get("killer") == puuid
                 # position of this player at the first kill of the round
                 for pl in f.get("playerLocations") or []:
                     if pl.get("subject") == puuid and pl.get("location"):
@@ -131,6 +154,8 @@ def build(val, puuid, n=10):
                     if alive_my == {puuid} and alive_en:
                         tot["clutchTries"] += 1
                         tot["clutchWins"] += r.get("winningTeam") == my_team
+                        if r.get("winningTeam") == my_team:
+                            m["c"].append(len(alive_en))
                         break
             if r.get("bombPlanter") == puuid:
                 tot["plants"] += 1
@@ -151,7 +176,7 @@ def build(val, puuid, n=10):
                         tot["pistolShield"] += 1
         nr = max(1, len(rounds))
         tot["rounds"] += len(rounds)
-        for key in ("k", "d", "a", "dmg", "h", "b", "l"):
+        for key in ("k", "d", "a", "dmg", "h", "b", "l", "kast", "taken"):
             tot[key] += m[key]
         tot["score"] += st.get("score", 0)
         won = teams.get(my_team, {}).get("won") if team_mode else None
@@ -167,6 +192,11 @@ def build(val, puuid, n=10):
             "hs": round(100 * m["h"] / shots) if shots else 0, "rounds": len(rounds), "rr": comp.get(x["MatchID"]),
             "score": [teams.get(my_team, {}).get("roundsWon"),
                       next((t.get("roundsWon") for tid, t in teams.items() if tid != my_team), None)] if team_mode else None,
+            "kast": round(100 * m["kast"] / nr), "dd": round((m["dmg"] - m["taken"]) / nr), "fk": m["fk"],
+            "multi": m["multi"], "clutches": m["c"],
+            "place": sorted((((p.get("stats") or {}).get("score", 0)) for p in d["players"]), reverse=True).index(st.get("score", 0)) + 1,
+            "grade": playstyle.grade(100 * m["rw"] / nr, 100 * m["kast"] / nr, st.get("score", 0) / nr,
+                                     (m["dmg"] - m["taken"]) / nr) if rounds else None,
         })
     R = max(1, tot["rounds"])
     shots = tot["h"] + tot["b"] + tot["l"]
@@ -189,5 +219,11 @@ def build(val, puuid, n=10):
                    "weapon": max(pistol_weapons, key=pistol_weapons.get) if pistol_weapons else None,
                    "weaponCount": max(pistol_weapons.values()) if pistol_weapons else 0},
         "points": points[:1500], "plants": plants,
+        "level": level, "card": card, "queue": queue,
+        "detail": {"kast": round(100 * tot["kast"] / R, 1), "dd": round((tot["dmg"] - tot["taken"]) / R),
+                   "flawless": tot["flawless"], "aces": tot["aces"], "head": tot["h"], "body": tot["b"], "legs": tot["l"]},
+        "arms": sorted(([w, c] for w, c in wuuid.items()), key=lambda x: -x[1])[:3],
+        "grade": playstyle.grade(100 * tot["wins"] / max(1, counted), 100 * tot["kast"] / R, tot["score"] / R,
+                                 (tot["dmg"] - tot["taken"]) / R) if counted else None,
     }
-    return val.cache.put(("profile", puuid, n), out)
+    return val.cache.put(("profile", puuid, n, queue), out)
