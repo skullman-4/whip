@@ -75,6 +75,32 @@ def _zone(zones, loc):
     return best if math.dist(pts[best], (loc["x"], loc["y"])) <= 0.8 * far else None
 
 
+# ---------------------------------------------------------------- Whip grade
+# The same four inputs Tracker Network names for its VALORANT score (win %, KAST, ACS, damage delta per round), each
+# worth 250 points. Their weights and cut-offs are not published, so these ranges are ours: an average player lands
+# near 500. Each range is (value worth 0, value worth 250).
+SCORE_RANGE = {"win": (30, 70), "kast": (55, 85), "acs": (100, 340), "dd": (-60, 60)}
+GRADES = ((750, "S"), (600, "A"), (450, "B"), (300, "C"), (0, "D"))
+
+
+def grade(win, kast, acs, dd):
+    vals = {"win": win, "kast": kast, "acs": acs, "dd": dd}
+    value = round(sum(250 * min(1.0, max(0.0, (vals[k] - lo) / (hi - lo))) for k, (lo, hi) in SCORE_RANGE.items()))
+    return {"value": value, "grade": next(g for need, g in GRADES if value >= need),
+            "win": round(win), "kast": round(kast), "acs": round(acs), "dd": round(dd)}
+
+
+def _kast(kills, puuid, team_of):
+    """Kill, assist, survived or traded in this round."""
+    if any(k.get("killer") == puuid or puuid in (k.get("assistants") or []) for k in kills):
+        return True
+    death = next((k for k in kills if k.get("victim") == puuid), None)
+    if not death:
+        return True
+    return any(k.get("victim") == death.get("killer") and team_of.get(k.get("killer")) == team_of.get(puuid)
+               and 0 <= _t(k) - _t(death) <= 5000 for k in kills)
+
+
 # ---------------------------------------------------------------- analysis
 def _t(k):
     return k.get("roundTime", k.get("timeSinceRoundStartMillis", 0))
@@ -100,7 +126,8 @@ def analyse(val, puuid, queue=None):
                   and "x" in r["plantLocation"] and "y" in r["plantLocation"]]
         _learn(mid, (d.get("matchInfo") or {}).get("mapId"), plants)
 
-    t = dict(rounds=0, fd_part=0, fd_win=0, kills=0, tradek=0, c_try=0, c_win=0, buy=0, matches=0)
+    t = dict(rounds=0, fd_part=0, fd_win=0, kills=0, tradek=0, c_try=0, c_win=0, buy=0, matches=0,
+             won=0, score=0, kast=0, dealt=0, taken=0)
     wk = {g: 0 for g in WEAPON_GROUPS}
     wb = {g: 0 for g in WEAPON_GROUPS}
     pos = {}                                   # map -> {"attack"/"defense": [zone, ...]}
@@ -119,12 +146,21 @@ def analyse(val, puuid, queue=None):
         half = HALF.get(queue_id, 12)
         team_of = {p["subject"]: p["teamId"] for p in d["players"]}
         mine = me["teamId"]
+        t["won"] += any(tm.get("teamId") == mine and tm.get("won") for tm in teams)
+        t["score"] += (me.get("stats") or {}).get("score", 0)
         map_id = info.get("mapId")
         zones = _zones(map_id)
         for i, r in enumerate(rounds):
             t["rounds"] += 1
             side = "attack" if _attacker(i, half) == mine else "defense"
             kills = sorted((k for ps in r.get("playerStats") or [] for k in ps.get("kills") or []), key=_t)
+            t["kast"] += _kast(kills, puuid, team_of)
+            for ps in r.get("playerStats") or []:
+                for dm in ps.get("damage") or []:
+                    if ps["subject"] == puuid:
+                        t["dealt"] += dm.get("damage", 0)
+                    if dm.get("receiver") == puuid:
+                        t["taken"] += dm.get("damage", 0)
             eco = next((ps.get("economy") or {} for ps in r.get("playerStats") or [] if ps["subject"] == puuid), None)
             if eco is not None and queue_id not in ("spikerush",):
                 w = (eco.get("weapon") or "").lower()
@@ -180,6 +216,7 @@ def _tags(t, wk, wb, pos, lurk_n, lurk_far):
     out = {"matches": n, "tags": []}
     if n < 3 or R < 30:
         return out
+    out["score"] = grade(100 * t["won"] / n, 100 * t["kast"] / R, t["score"] / R, (t["dealt"] - t["taken"]) / R)
     tags = out["tags"]
     head = "최근 %d경기 플레이 스타일:" % n
     out["head"] = head

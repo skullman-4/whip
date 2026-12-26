@@ -1631,7 +1631,13 @@ table.sb.lsb td:nth-child(8){overflow:visible}
 .sty-more{font-size:11px;font-weight:800;color:#9aa0b0;background:#1b1f29;border-radius:99px;padding:3px 7px}
 .sty-load{font-size:11px;color:#6d7385}
 .sty-tip{display:none;position:absolute;left:0;bottom:calc(100% + 6px);z-index:30;width:max-content;max-width:300px;background:#0b0d12;border:1px solid #343a4a;border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.55;color:#d6d9e4;box-shadow:0 12px 30px #000a}
-.sty:hover .sty-tip{display:block}
+.sty:hover .sty-tip,.grade:hover .sty-tip{display:block}
+.sty-bar{display:flex;align-items:center;gap:8px;margin:0 0 8px;min-height:24px}
+.sty-bar .sty{margin:0}
+.grade{position:relative;flex:none;cursor:default;--g:#9aa0b0}
+.grade .sty-tip{width:210px;word-break:keep-all}
+.grade>span{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;font-size:15px;font-weight:900;color:var(--g);border:1.5px solid var(--g);background:color-mix(in srgb,var(--g) 16%,transparent)}
+.grade.gS{--g:#5cc8ff}.grade.gA{--g:#6ee7b7}.grade.gB{--g:#ffd166}.grade.gC{--g:#9aa0b0}.grade.gD{--g:#ff8aa0}
 .sty-row{margin:10px 0 14px;padding:12px 14px;background:#12151c;border:1px solid #232733;border-radius:12px}
 .sty-head{font-size:12px;color:#9aa0b0;margin-bottom:8px;font-weight:700}
 .sty-line{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:13px;color:#c9ccd6}

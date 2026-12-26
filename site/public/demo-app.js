@@ -721,11 +721,17 @@ function wantRecent(puuid, queue) {
 // ---- play-style tags (엔트리, A 앵커, 클러치 …) from the last matches
 function styleTags(st) {
   if (st === undefined || st === null) return `<div class="sty"><span class="sty-load">플레이 스타일 분석 중…</span></div>`;
-  if (!st.tags || !st.tags.length) return "";
+  const g = st.score ? gradeBadge(st.score, st.matches) : "";
+  if (!st.tags || !st.tags.length) return g ? `<div class="sty-bar">${g}</div>` : "";
   const tip = st.tags.map(t => "• " + esc(t.tip.replace("{map}", mapInfo(t.map).name)).replace(/^(.*)$/, "$1")).join("<br>");
   const first = st.tags[0], rest = st.tags.length - 1;
-  return `<div class="sty"><span class="sty-pill ${first.tone}">${esc(first.label)}</span>${rest ? `<span class="sty-more">+${rest}</span>` : ""}
-    <div class="sty-tip"><b>${esc(st.head || "")}</b><br>${tip}</div></div>`;
+  return `<div class="sty-bar">${g}<div class="sty"><span class="sty-pill ${first.tone}">${esc(first.label)}</span>${rest ? `<span class="sty-more">+${rest}</span>` : ""}
+    <div class="sty-tip"><b>${esc(st.head || "")}</b><br>${tip}</div></div></div>`;
+}
+// Whip's own S~D grade over the recent matches (not the Tracker Score)
+function gradeBadge(s, n) {
+  return `<div class="grade g${s.grade}"><span>${s.grade}</span>
+    <div class="sty-tip"><b>Whip 등급 ${s.grade} · ${s.value}/1000</b><br>최근 ${n}경기 기준<br>승률 ${s.win}% · KAST ${s.kast}% · ACS ${s.acs} · 라운드당 피해 차이 ${s.dd > 0 ? "+" : ""}${s.dd}</div></div>`;
 }
 function styleRow(st) {
   return `<div class="sty-row"><div class="sty-head">${esc(st.head || "")}</div>${st.tags.map(t =>

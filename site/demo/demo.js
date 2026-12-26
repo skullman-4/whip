@@ -51,7 +51,9 @@
     ["B 앵커", "pos", "B 사이트를 지키는 편이에요"], ["미드 담당", "pos", "중앙 지역에서 자주 교전해요"], ["트레이더", "good", "팀원이 죽으면 바로 갚아줘요"],
     ["러커", "neutral", "팀과 떨어져 움직이는 편이에요"], ["밴달 선호", "weapon", "킬의 대부분을 밴달로 해요"], ["먼저 죽음", "bad", "라운드에서 먼저 쓰러지는 일이 많아요"], ["B 공격", "pos", "공격 때 B로 자주 가요"],
   ];
-  const style = i => ({ head: "최근 경기로 본 플레이 스타일", tags: [TAGS[i % TAGS.length], TAGS[(i + 3) % TAGS.length]].map(([label, tone, tip]) => ({ label, tone, tip, map: "" })) });
+  const SCORES = [["S", 781, 80, 78, 265, 31], ["A", 642, 60, 74, 231, 14], ["A", 688, 60, 76, 244, 19], ["B", 512, 50, 71, 212, 2], ["B", 476, 40, 72, 204, -6]];
+  const score = i => { const [grade, value, win, kast, acs, dd] = SCORES[i % SCORES.length]; return { grade, value, win, kast, acs, dd }; };
+  const style = i => ({ head: "최근 경기로 본 플레이 스타일", matches: 9, score: score(i), tags: [TAGS[i % TAGS.length], TAGS[(i + 3) % TAGS.length]].map(([label, tone, tip]) => ({ label, tone, tip, map: "" })) });
   const AGENTS_PLAYED = ["Jett", "Sova", "Killjoy", "Sage", "Omen", "Reyna", "Raze", "Cypher", "Phoenix", "Breach"];
   const recent = i => {
     const games = [0, 1, 2, 3, 4].map(k => (i * 7 + k * 3) % 5 !== 0);
