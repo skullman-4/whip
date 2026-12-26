@@ -2436,7 +2436,11 @@ async function srLoad(quiet) {
     const d = await api(`/api/val/tracker/${sr.puuid}?n=${sr.n}&queue=${sr.queue}`);
     if (seq !== sr.seq) return;
     Object.assign(sr, { data: d, busy: false });
-  } catch (e) { if (seq !== sr.seq) return; Object.assign(sr, { busy: false, err: e.message }); }
+  } catch (e) {
+    if (seq !== sr.seq) return;
+    if (quiet && sr.data) { sr.n = sr.data.n; toast("더 불러오지 못했어요: " + e.message); }     // keep what is on screen
+    else Object.assign(sr, { busy: false, err: e.message });
+  }
   srPaint();
 }
 function srQueue(q) { sr.queue = q; sr.n = 10; sr.data = null; srLoad(); }

@@ -18,14 +18,32 @@ def _attacker(i, half):
     return "Red" if (i - 2 * half) % 2 == 0 else "Blue"
 
 
+def history(val, puuid, n, queue=None):
+    """The newest n match ids. Riot rejects more than 20 per request (MATCH_HISTORY_INVALID_INDICES), so page."""
+    out = []
+    for start in range(0, n, 20):
+        end = min(n, start + 20)
+        try:
+            res = val.req("GET", "pd", "/match-history/v1/history/%s?startIndex=%d&endIndex=%d%s"
+                          % (puuid, start, end, ("&queue=" + queue) if queue else ""))
+        except HttpError:
+            if not start:
+                raise
+            break                                   # fewer matches than asked: keep what we have
+        page = res.get("History") or []
+        out += page
+        if len(page) < end - start:
+            break
+    return out
+
+
 def build(val, puuid, n=10, queue=None):
     import playstyle                                # imported here: playstyle imports this module
     queue = queue if isinstance(queue, str) and queue.replace("_", "").isalnum() else None
     hit = val.cache.get(("profile", puuid, n, queue), 300)
     if hit:
         return hit
-    hist = val.req("GET", "pd", "/match-history/v1/history/%s?startIndex=0&endIndex=%d%s"
-                   % (puuid, n, ("&queue=" + queue) if queue else "")).get("History") or []
+    hist = history(val, puuid, n, queue)
     comp = {}
     rr_hist = []
     try:
