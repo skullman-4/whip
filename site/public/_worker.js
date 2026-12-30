@@ -348,7 +348,7 @@ const DEMO_CSP = [
   "connect-src https://valorant-api.com https://ddragon.leagueoflegends.com https://raw.communitydragon.org",
   "base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'",
 ].join("; ");
-const SECURITY_TXT = "Contact: https://github.com/skullman-4/whip/issues\nContact: https://discord.gg/9qSwYX8Tw\nExpires: 2027-12-31T00:00:00.000Z\nPreferred-Languages: ko, en\nCanonical: https://whipgg.com/.well-known/security.txt\n";
+const SECURITY_TXT = "Contact: https://github.com/skullman-4/whip/issues\nContact: https://discord.gg/ez6W4GY7A5\nExpires: 2027-12-31T00:00:00.000Z\nPreferred-Languages: ko, en\nCanonical: https://whipgg.com/.well-known/security.txt\n";
 
 export default {
   async fetch(req, env, ctx) {
